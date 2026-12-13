@@ -47,6 +47,7 @@ openssl enc   -aes-256-cbc -K a7ca9f33... -iv 74753839... -in plain.json
 | `stats.stats[]` | 8 项 SPECIAL，第 0 项为 `Unknown`，其后为 S/P/E/C/I/A/L；每项 `{value, mod, exp, $$hashKey}` |
 | `equipedOutfit` | `{id, type:"Outfit", hasBeenAssigned, hasRandonWeaponBeenAssigned}`，`id` 如 `PowerArmor_MkVI` |
 | `equipedWeapon` | 同上，`type:"Weapon"`，`id` 如 `GatlingLaser_Vengeance` |
+| `equippedPet` | 可选字段（注意拼写），`{id, type:"Pet", hasBeenAssigned, hasRandonWeaponBeenAssigned, extraData:{uniqueName, bonus, bonusValue}}`，`id` 如 `blueyellowmacaw_l`。很多居民没有此字段 |
 | `rarity` | `Common` / `Normal` / `Rare` / `Legendary` |
 | `uniqueData` | 传说/特殊角色外观模板 ID（如 `L_AlistairTenpenny`）；改性别时不要动 |
 | `health` | `{healthValue, radiationValue, permaDeath, lastLevelUpdated, maxHealth}` |
@@ -81,6 +82,9 @@ openssl enc   -aes-256-cbc -K a7ca9f33... -iv 74753839... -in plain.json
 - `copy_fields` 的 `fields: "*"` 展开为参照对象除 `serializeId`/`name`/`lastName`/`$$hashKey` 外的全部顶层字段；复制后 `dedupe_hashkeys()` 会重新编号重复的 `$$hashKey`。
 - `clone_to` 深拷贝模板，分配递增 `serializeId`、随机且唯一的英文名、唯一 `$$hashKey`（含 `stats.stats[].$$hashKey`），可覆盖 `gender`/`pregnant`/`babyReady`。
 - `equipment_from` 只改 `equipedOutfit.id` / `equipedWeapon.id`，保留各对象原有的 `hasBeenAssigned` 等标志。
+- `pets_from` 深拷贝参照居民的 `equippedPet`（含 `extraData`）给所有人；参照居民没有宠物时会删除所有人的该字段。
+- `random_gender` 用 `seed` 可复现地打乱全部角色，前 `male` 个设为 2、接下来 `female` 个设为 1，其余保持原值；总数超出人数会报错。
+- `quick` 的 9 个 action 对应原项目 `js/shelter.js` 里的 `removeRocks` / `unlockrooms` / `unlockrecipes` / `maxSpecialAll` / `maxhappinessAll` / `healAll` / `clearemergency` / `acceptdwellersWaiting` / `unlockthemes`。完整配方表 (311) 与房间解锁表 (20) 取自原项目并与新版存档并集；主题解锁除 `survivalW.collectedThemes.themeList` 外也处理 `specialTheme.eventsThemes`（新版存档的实际主题表）。
 - `random_names` 使用内置 55 个名 × 32 个姓（取自游戏真实名字池）组合，`seed` 可复现。
 - `apply` 写入前生成 `.bak`，写入后调用 `verify_write()` 独立解密回读比较（忽略 `$$hashKey` 差异）。
 

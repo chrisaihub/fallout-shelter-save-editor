@@ -539,6 +539,127 @@ def op_raw(save, o):
     return {"path": o["path"]}
 
 
+
+# Full recipe / room-unlock tables from rakion99/shelter-editor (js/shelter.js),
+# merged with the complete list found in newer save files.
+ALL_RECIPES = ["032Pistol", "032Pistol_ArmorPiercing", "032Pistol_Enhanced", "032Pistol_Hardened", "032Pistol_Rusty", "032Pistol_WildBillsSidearm", "AbrahamSpecial", "AlienBlaster", "AlienBlaster_Amplified", "AlienBlaster_Destabilizer", "AlienBlaster_Focused", "AlienBlaster_Rusty", "AlienBlaster_Tuned", "AlistairSpecial", "AllNightware", "AllNightware_Lucky", "AllNightware_Naughty", "AssaultRifle", "AssaultRifle_ArmorPiercing", "AssaultRifle_Enhanced", "AssaultRifle_Hardened", "AssaultRifle_Infiltrator", "AssaultRifle_Rusty", "BBGun", "BBGun_ArmorPiercing", "BBGun_Enhanced", "BBGun_Hardened", "BBGun_RedRocket", "BBGun_Rusty", "BOSAssaultRifle_Enhanced", "BOSUniform", "BOSUniform_Advanced", "BOSUniform_Expert", "BaseballUniform", "BattleArmor", "BattleArmor_Heavy", "BattleArmor_Sturdy", "BishopSpecial", "BittercupSpecial", "BowlingShirt", "ButchSpecial", "CheckeredShirt", "ColonelSpecial", "CombatArmor", "CombatArmor_Heavy", "CombatArmor_Sturdy", "CombatShotgun", "CombatShotgun_CharonsShotgun", "CombatShotgun_DoubleBarrelled", "CombatShotgun_Enhanced", "CombatShotgun_Hardened", "CombatShotgun_Rusty", "ComedianSpecial", "CromwellSpecial", "DooWopOutfit", "EmpressSpecial", "EngineerSpecial", "EulogyJonesSpecial", "Fatman", "Fatman_Enhanced", "Fatman_Guided", "Fatman_Hardened", "Fatman_Mirv", "Fatman_Rusty", "Flamer", "Flamer_Burnmaster", "Flamer_Enhanced", "Flamer_Hardened", "Flamer_Pressurized", "Flamer_Rusty", "FlightSuit", "FlightSuit_Advanced", "FlightSuit_Expert", "FormalWear", "FormalWear_Fancy", "FormalWear_Lucky", "GatlingLaser", "GatlingLaser_Amplified", "GatlingLaser_Focused", "GatlingLaser_Rusty", "GatlingLaser_Tuned", "GatlingLaser_Vengeance", "GaussRifle", "GaussRifle_Accelerated", "GaussRifle_Enhanced", "GaussRifle_Hardened", "GaussRifle_Magnetro4000", "GaussRifle_Rusty", "GreaserSpecial", "HandymanJumpsuit", "HandymanJumpsuit_Advanced", "HandymanJumpsuit_Expert", "HazmatSuit", "HazmatSuit_Heavy", "HazmatSuit_Sturdy", "HunterGear_Bounty", "HunterGear_Mutant", "HunterGear_Treasure", "HuntingRifle", "HuntingRifle_ArmorPiercing", "HuntingRifle_Enhanced", "HuntingRifle_Hardened", "HuntingRifle_OlPainless", "HuntingRifle_Rusty", "InstituteJumper_Advanced", "InstituteJumper_Expert", "InstitutePistol", "InstitutePistol_Apotheosis", "InstitutePistol_Improved", "InstitutePistol_Incendiary", "InstitutePistol_Scattered", "InstitutePistol_Scoped", "InstituteRifle", "InstituteRifle_Excited", "InstituteRifle_Long", "InstituteRifle_NightVision", "InstituteRifle_Targeting", "InstituteRifle_VirgilsRifle", "JunkJet", "JunkJet_Electrified", "JunkJet_Flaming", "JunkJet_RecoilCompensated", "JunkJet_Tactical", "JunkJet_TechniciansRevenge", "KingSpecial", "KnightSpecial", "LabCoat", "LabCoat_Advanced", "LabCoat_Expert", "LaserMusket", "LaserPistol", "LaserPistol_Amplified", "LaserPistol_Focused", "LaserPistol_Rusty", "LaserPistol_SmugglersEnd", "LaserPistol_Tuned", "LaserRifle", "LaserRifle_Amplified", "LaserRifle_Focused", "LaserRifle_Rusty", "LaserRifle_Tuned", "LaserRifle_WaserWifle", "LibrarianSpecial", "LifeguardOutfit", "LucasSpecial", "Magnum", "Magnum_ArmorPiercing", "Magnum_Blackhawk", "Magnum_Enhanced", "Magnum_Hardened", "Magnum_Rusty", "MayorSpecial", "MechanicJumpsuit", "Melee_BaseballBat", "Melee_ButcherKnife", "Melee_FireHydrantBat", "Melee_KitchenKnife", "Melee_Pickaxe", "Melee_PoolCue", "Melee_RaiderSword", "MetalArmor_Heavy", "MetalArmor_Sturdy", "MilitaryJumpsuit", "MilitaryJumpsuit_Commander", "MilitaryJumpsuit_Officer", "Minigun", "Minigun_ArmorPiercing", "Minigun_Enhanced", "Minigun_Hardened", "Minigun_LeadBelcher", "Minigun_Rusty", "MissilLauncher", "MissilLauncher_Enhanced", "MissilLauncher_Guided", "MissilLauncher_Hardened", "MissilLauncher_MissLauncher", "MissilLauncher_Rusty", "MoviefanSpecial", "NinjaSuit", "PipePistol", "PipePistol_Auto", "PipePistol_HairTrigger", "PipePistol_Heavy", "PipePistol_LittleBrother", "PipePistol_Scoped", "PipeRifle", "PipeRifle_Bayoneted", "PipeRifle_BigSister", "PipeRifle_Calibrated", "PipeRifle_Long", "PipeRifle_NightVision", "PiperSpecial", "Pistol", "Pistol_ArmorPiercing", "Pistol_Enhanced", "Pistol_Hardened", "Pistol_LoneWanderer", "Pistol_Rusty", "PlasmaPistol", "PlasmaPistol_Amplified", "PlasmaPistol_Focused", "PlasmaPistol_MPLXNovasurge", "PlasmaPistol_Rusty", "PlasmaPistol_Tuned", "PlasmaRifle", "PlasmaRifle_Amplified", "PlasmaRifle_Focused", "PlasmaRifle_MeanGreenMonster", "PlasmaRifle_Rusty", "PlasmaRifle_Tuned", "PlasmaThrower", "PlasmaThrower_Agitated", "PlasmaThrower_Boosted", "PlasmaThrower_DragonsMaw", "PlasmaThrower_Overcharged", "PlasmaThrower_Tactical", "PolkaDotDress", "PowerArmor", "PowerArmor_51a", "PowerArmor_51d", "PowerArmor_51f", "PowerArmor_MkI", "PowerArmor_MkIV", "PowerArmor_MkVI", "PowerArmor_T45d", "PowerArmor_T45f", "PowerArmor_T60a", "PowerArmor_T60d", "PowerArmor_T60f", "PrestonSpecial", "PrinceSpecial", "ProfessorSpecial", "RadiationSuit", "RadiationSuit_Advanced", "RadiationSuit_Expert", "RaiderArmor", "RaiderArmor_Heavy", "RaiderArmor_Sturdy", "Railgun", "Railgun_Accelerated", "Railgun_Enhanced", "Railgun_Hardened", "Railgun_Railmaster", "Railgun_Rusty", "Rifle", "Rifle_ArmorPiercing", "Rifle_Enhanced", "Rifle_Hardened", "Rifle_LincolnsRepeater", "Rifle_Rusty", "RiotGear", "RiotGear_Heavy", "RiotGear_Sturdy", "Ripper", "Ripper_Rusty", "RothchildSpecial", "SawedOffShotgun", "SawedOffShotgun_DoubleBarrelled", "SawedOffShotgun_Enhanced", "SawedOffShotgun_Hardened", "SawedOffShotgun_Kneecapper", "SawedOffShotgun_Rusty", "ScientistScrubs", "ScientistScrubs_Commander", "ScientistScrubs_Officer", "ScifiSpecial", "ScribeRobe", "ScribeRobe_Elder", "ScribeRobe_Initiate", "SequinDress", "Shotgun", "Shotgun_DoubleBarrelled", "Shotgun_Enhanced", "Shotgun_FarmersDaughter", "Shotgun_Hardened", "Shotgun_Rusty", "SlasherSpecial", "SniperRifle", "SniperRifle_ArmorPiercing", "SniperRifle_Enhanced", "SniperRifle_Hardened", "SniperRifle_Rusty", "SniperRifle_VictoryRifle", "SodaFountainDress", "SoldierSpecial", "SportsfanSpecial", "SurgeonSpecial", "SurvivorSpecial", "SweaterVest", "Swimsuit", "SynthArmor_Heavy", "ThreedogSpecial", "UltraciteGatling1", "UltraciteGatling2", "UltracitePlasma1", "UltracitePlasma2", "UltraciteSword1", "UltraciteSword2", "UtilityJumpsuit", "UtilityJumpsuit_Heavy", "UtilityJumpsuit_Sturdy", "VaultSecurityOutfit", "Vest", "WandererArmor", "WandererArmor_Heavy", "WandererArmor_Sturdy", "WastelandSurgeon", "WastelandSurgeon_Doctor", "WastelandSurgeon_Settler", "WorkDress", "WrestlerSpecial"]
+ROOM_UNLOCKS = ["ArmoryUnlock", "BarUnlock", "BarberShopUnlock", "CardioUnlock", "ClassUnlock", "DesignFactoryUnlock", "DojoUnlock", "GameRoomUnlock", "GymUnlock", "HydroponicUnlock", "MedbayUnlock", "NukacolaUnlock", "OutfitFactoryUnlock", "OverseerUnlock", "PowerPlantUnlock", "RadioStationUnlock", "SciencelabUnlock", "StorageUnlock", "WaterroomUnlock", "WeaponFactoryUnlock"]
+
+QUICK_ACTIONS = ("remove_rocks", "unlock_rooms", "unlock_recipes", "max_stats",
+                 "max_happiness", "heal_all", "clear_emergency", "accept_waiting",
+                 "unlock_themes")
+
+
+def op_random_gender(save, o):
+    """Randomly pick `male` dwellers to be male and `female` to be female."""
+    nm, nf = int(o.get("male", 0)), int(o.get("female", 0))
+    if nm < 0 or nf < 0:
+        raise ValueError("male/female counts must be >= 0")
+    cs = save.characters()
+    if nm + nf > len(cs):
+        raise ValueError("male+female (%d) exceeds character count (%d)" % (nm + nf, len(cs)))
+    idx = list(range(len(cs)))
+    random.Random(o.get("seed", 20261214)).shuffle(idx)
+    for i in idx[:nm]:
+        cs[i]["gender"] = 2
+    for i in idx[nm:nm + nf]:
+        cs[i]["gender"] = 1
+    return {"male": nm, "female": nf, "untouched": len(cs) - nm - nf}
+
+
+def op_pets_from(save, o):
+    """Copy the reference dweller's equippedPet (id + extraData) to everyone."""
+    ref = find_reference(save, o["reference"])
+    src = ref.get("equippedPet")
+    targets = [c for c in save.characters() if matches(c, o.get("where"), o.get("exclude"))]
+    for c in targets:
+        if src is None:
+            c.pop("equippedPet", None)
+        else:
+            c["equippedPet"] = copy.deepcopy(src)
+    return {"reference": o["reference"], "pet": (src or {}).get("id"), "changed": len(targets)}
+
+
+def _quick_one(save, action):
+    if action == "remove_rocks":
+        v = save.data.setdefault("vault", {})
+        n = len(v.get("rocks", []))
+        v["rocks"] = []
+        return {"removed_rocks": n}
+    if action == "unlock_rooms":
+        u = save.data.setdefault("unlockableMgr", {})
+        u["objectivesInProgress"] = []
+        u["completed"] = []
+        u["claimed"] = list(ROOM_UNLOCKS)
+        return {"claimed": len(u["claimed"])}
+    if action == "unlock_recipes":
+        sw = save.data.setdefault("survivalW", {})
+        sw["recipes"] = list(ALL_RECIPES)
+        return {"recipes": len(sw["recipes"])}
+    if action == "max_stats":
+        n = 0
+        for c in save.characters():
+            for st in (c.get("stats") or {}).get("stats", []):
+                st["value"] = 10
+                n += 1
+        return {"stats_maxed": n}
+    if action == "max_happiness":
+        for c in save.characters():
+            c.setdefault("happiness", {})["happinessValue"] = 100
+        return {"dwellers": len(save.characters())}
+    if action == "heal_all":
+        for c in save.characters():
+            h = c.get("health")
+            if h:
+                h["radiationValue"] = 0
+                h["healthValue"] = h.get("maxHealth", h.get("healthValue", 0))
+        return {"dwellers": len(save.characters())}
+    if action == "clear_emergency":
+        rooms = save.data.get("vault", {}).get("rooms", [])
+        for r in rooms:
+            r["currentStateName"] = "Idle"
+        return {"rooms": len(rooms)}
+    if action == "accept_waiting":
+        s = save.data.setdefault("dwellerSpawner", {})
+        n = len(s.get("dwellersWaiting", []))
+        s["dwellersWaiting"] = []
+        return {"waiting_cleared": n}
+    if action == "unlock_themes":
+        n = 0
+        tl = (save.data.get("survivalW", {}).get("collectedThemes") or {}).get("themeList", [])
+        for t in tl:
+            ex = t.setdefault("extraData", {})
+            ex["partsCollectedCount"] = 9
+            ex["IsNew"] = True
+            n += 1
+        for t in (save.data.get("specialTheme", {}).get("eventsThemes") or {}).values():
+            ex = t.setdefault("extraData", {})
+            ex["partsCollectedCount"] = 9
+            ex["IsCrafted"] = True
+            ex["IsClaimed"] = True
+            ex["IsNew"] = True
+            n += 1
+        return {"themes": n}
+    raise ValueError("unknown quick action %r (available: %s)" % (action, ", ".join(QUICK_ACTIONS)))
+
+
+def op_quick(save, o):
+    """Run one or more vault-wide quick fixes ported from the original editor."""
+    acts = o.get("actions")
+    if o.get("all"):
+        acts = list(QUICK_ACTIONS)
+    if acts is None and o.get("action"):
+        acts = [o["action"]]
+    if acts is None:
+        raise ValueError("quick needs actions / action / all")
+    if isinstance(acts, str):
+        acts = [acts]
+    out = {}
+    for a in acts:
+        out[a] = _quick_one(save, a)
+    return {"results": out}
+
+
 OPS = {
     "set": op_set,
     "set_many": op_set_many,
@@ -549,6 +670,9 @@ OPS = {
     "grow_children": op_grow_children,
     "clone_to": op_clone_to,
     "raw": op_raw,
+    "random_gender": op_random_gender,
+    "pets_from": op_pets_from,
+    "quick": op_quick,
 }
 
 

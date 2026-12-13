@@ -32,10 +32,15 @@ python3 scripts/shelter_cli.py inspect <存档路径> --json
 | `starred_names` | 把 `name`/`lastName` 中含 `*` 的替换为英文名 | `value`, 可选 `exclude` |
 | `random_names` | 全部随机英文名（保证唯一，取自游戏原名池） | 可选 `seed`, `exclude` |
 | `equipment_from` | 所有人服装/武器与参照居民一致 | `reference`, 可选 `exclude` |
+| `pets_from` | 所有人宠物（含 `extraData` 加成）与参照居民一致 | `reference`, 可选 `where` / `exclude` |
 | `copy_fields` | 把参照居民的任意字段（或 `"*"` 全部）复制给所有人 | `reference`, `fields`, 可选 `where` / `exclude` |
 | `grow_children` | 清空小孩成长任务与房间儿童列表，全部变成成年人 | 可选 `clean_notifications` |
 | `clone_to` | 以模板居民克隆补足到指定人数 | `count`, `template`, 可选 `gender`/`pregnant`/`babyReady`/`seed` |
+| `random_gender` | 随机挑选 N 人设为男性、M 人设为女性，其余不变 | `male`, `female`, 可选 `seed` |
+| `quick` | 执行避难所级快捷功能 | `all:true` 或 `actions` 列表 / `action` 单项 |
 | `raw` | 改动存档 JSON 任意路径（非居民字段） | `path`, `value` |
+
+`quick` 的 9 个 action：`remove_rocks`、`unlock_rooms`、`unlock_recipes`、`max_stats`、`max_happiness`、`heal_all`、`clear_emergency`、`accept_waiting`、`unlock_themes`（对应网页版的 9 项中文快捷功能）。
 
 所有 op 执行完会自动去重 Angular 的 `$$hashKey`，避免克隆/复制后产生重复运行时 ID。
 
@@ -85,6 +90,15 @@ python3 scripts/shelter_cli.py apply <存档> --spec /tmp/spec.json
 ```
 注意 `clone_to` 与 `copy_fields` 的参照对象必须在执行到该 op 时仍能唯一定位；若先执行 `random_names`，就应改用 `{"serializeId":18}` 这类稳定的 ID 作参照。
 
+**「随机改 20 个男性、30 个女性；宠物与 111111 一致；再执行全部快捷功能」**
+```json
+{"ops":[
+ {"op":"random_gender","male":20,"female":30,"seed":7},
+ {"op":"pets_from","reference":{"name":"111111"}},
+ {"op":"quick","all":true}
+]}
+```
+
 **只调整资源 / 顶层字段**
 ```json
 {"ops":[{"op":"raw","path":"vault.storage.resources.Nuka","value":9999}]}
@@ -112,6 +126,7 @@ assert verify_write("<存档>", save)
 - **等级与经验成对修改**：只改 `experience.currentLevel` 不改 `experience.experienceValue`，游戏按经验重算时等级会立刻弹回。
 - **小孩不是角色字段**：由 `vault.rooms[*].children[]`、`taskMgr.tasks` 里 duration 10800 的成长任务、以及 `localNotificationMgr` 通知共同构成；必须用 `grow_children` 完整清理，不要只清空某个数组。若把成长任务改成已过期，游戏执行成长回调时会重新分配默认服装，可能覆盖本次统一后的装备。
 - **全男性时清掉怀孕状态**：`pregnant`/`babyReady` 对男性无意义；用户未明确要求怀孕时，设为 false。
+- **宠物字段是 `equippedPet`**（注意与 `equipedOutfit` / `equipedWeapon` 的拼写不同）。它不是必填字段，很多居民没有；统一宠物时用 `pets_from` 或 `copy_fields` 带 `equippedPet`，会整份复制 `id` + `extraData`（`uniqueName`/`bonus`/`bonusValue`）。存档没有独立的全局宠物注册表，`survivalW.pets` 是生存模式数据，与居民装备无关。
 - **不要动 `uniqueData`**：它是传说角色外观模板 ID，改性别时也只改 `gender`。批量"全部字段与某人一致"会复制它，属预期行为，但需向用户说明可能有重复传说角色 ID。
 - **备份与还原**：默认自动备份 `.bak`；`--no-backup` 可关闭。还原直接复制备份覆盖即可。
 - **加解密格式**：AES-256-CBC + PKCS7 + base64，key 为 8 个大端 32-bit words，IV 为 ASCII `tu89geji340t89u2`。详见 `references/save-format.md`。

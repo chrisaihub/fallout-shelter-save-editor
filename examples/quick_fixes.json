@@ -1,0 +1,6 @@
+{"ops":[
+ {"op":"random_gender","male":20,"female":30,"seed":7},
+ {"op":"pets_from","reference":{"name":"111111"}},
+ {"op":"copy_fields","reference":{"name":"111111"},"fields":["equipedOutfit","equipedWeapon","stats"]},
+ {"op":"quick","all":true}
+]}

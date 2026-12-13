@@ -21,7 +21,15 @@
     "Moore","Morgan","Murray","Owens","Perry","Peters","Phillips","Robinson","Simmons","Snow",
     "Taylor","Tenpenny","Walker"];
   const SPECIAL = ['?', 'S', 'P', 'E', 'C', 'I', 'A', 'L'];
-  const RESOURCES = ['Nuka', 'Food', 'Energy', 'Water', 'StimPack', 'RadAway'];
+  const RARITY_LABELS = { Common: '普通', Normal: '正常', Rare: '稀有', Legendary: '传说' };
+  const RESOURCE_LABELS = {
+    Nuka: '瓶盖', Food: '食物', Energy: '电力', Water: '水',
+    StimPack: '治疗针', RadAway: '消辐宁', NukaColaQuantum: '量子可乐',
+    Lunchbox: '午餐盒', MrHandy: '巧手先生', PetCarrier: '宠物箱',
+    CraftedOutfit: '已打造服装', CraftedWeapon: '已打造武器', CraftedTheme: '已打造主题',
+    DummyUltracite: '超晶', PokerChip: '扑克筹码'
+  };
+  const DEFAULT_RESOURCES = ['Nuka', 'Food', 'Energy', 'Water', 'StimPack', 'RadAway'];
   const PAGE_SIZE = 25;
 
   const $ = s => document.querySelector(s);
@@ -63,6 +71,12 @@
   }
   function label(id, dict) { return dict[id] || id; }
   function nameOf(c) { return (c.name || '') + ' ' + (c.lastName || ''); }
+  function petId(c) { return (c.equippedPet && c.equippedPet.id) || ''; }
+  function petCatalog() {
+    const m = new Map();
+    chars().forEach(c => { if (petId(c)) m.set(petId(c), clone(c.equippedPet)); });
+    return m;
+  }
 
   function dedupeHashKeys() {
     const seen = new Set(); let n = 0;
@@ -88,6 +102,13 @@
     }
     return pool.slice(0, n);
   }
+  function shuffledIndices(n) {
+    const a = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
 
   /* ---------------- rendering ---------------- */
   function renderStats() {
@@ -101,24 +122,29 @@
       ['男性', dash(cs.filter(c => c.gender === 2).length), 'cyan'],
       ['怀孕', dash(cs.filter(c => c.pregnant).length), ''], ['小孩', dash(kids), ''],
       ['等级', dash(uniq(c => getPath(c, 'experience.currentLevel')).join('/') || '-'), 'cyan'],
-      ['服装种类', dash(uniq(c => getPath(c, 'equipedOutfit.id')).length), '']
+      ['宠物种类', dash(uniq(petId).filter(Boolean).length), '']
     ];
     $('#stats').innerHTML = items.map(([k, v, cls]) =>
       `<div class="stat ${cls}"><b>${v}</b><span>${k}</span></div>`).join('');
     $('#dwellerCount').textContent = `· ${dwellers().length} 人`;
   }
 
+  function resourceKeys() {
+    const r = state.data ? (getPath(state.data, 'vault.storage.resources') || {}) : {};
+    return [...new Set([...DEFAULT_RESOURCES, ...Object.keys(r)])];
+  }
   function renderResources() {
     const r = state.data ? (getPath(state.data, 'vault.storage.resources') || {}) : {};
-    $('#resources').innerHTML = RESOURCES.map(k =>
-      `<div class="res"><label>${k}</label><input type="number" data-res="${k}" value="${r[k] ?? 0}" ${state.data ? '' : 'disabled'}></div>`).join('');
+    $('#resources').innerHTML = resourceKeys().map(k =>
+      `<div class="res"><label title="${k}">${RESOURCE_LABELS[k] || k}</label>` +
+      `<input type="number" data-res="${k}" value="${r[k] ?? 0}" ${state.data ? '' : 'disabled'}></div>`).join('');
   }
 
   function filtered() {
     let list = dwellers().map((c, i) => ({ c, i }));
     const q = state.search.trim().toLowerCase();
     if (q) list = list.filter(({ c }) => [c.name, c.lastName, getPath(c, 'equipedOutfit.id'),
-      getPath(c, 'equipedWeapon.id'), c.rarity].join(' ').toLowerCase().includes(q));
+      getPath(c, 'equipedWeapon.id'), petId(c), c.rarity].join(' ').toLowerCase().includes(q));
     const s = state.sort;
     if (s !== 'default') list.sort((a, b) => {
       const f = x => s === 'level' ? getPath(x.c, 'experience.currentLevel') || 0
@@ -139,15 +165,16 @@
       const g = c.gender === 1 ? '<span class="tag f">女</span>' : '<span class="tag m">男</span>';
       const rarity = c.rarity === 'Legendary' ? 'legendary' : c.rarity === 'Rare' ? 'rare' : '';
       const status = c.pregnant ? '<span class="tag preg">怀孕</span>' : '<span class="tag">-</span>';
+      const pet = petId(c) ? `<span class="tag pet" title="${petId(c)}">${petId(c)}</span>` : '<span class="tag">无</span>';
       return `<tr data-id="${c.serializeId}" class="${state.selected === c ? 'active' : ''}">
         <td class="mono">${c.serializeId}</td>
         <td class="name">${nameOf(c).trim() || '(无名)'}</td>
         <td>${g}</td><td class="mono">${getPath(c, 'experience.currentLevel') ?? '-'}</td>
-        <td><span class="tag ${rarity}">${c.rarity || '-'}</span></td>
+        <td><span class="tag ${rarity}">${RARITY_LABELS[c.rarity] || c.rarity || '-'}</span></td>
         <td title="${getPath(c, 'equipedOutfit.id') || ''}">${label(getPath(c, 'equipedOutfit.id'), window.OUTFITS)}</td>
         <td title="${getPath(c, 'equipedWeapon.id') || ''}">${label(getPath(c, 'equipedWeapon.id'), window.WEAPONS)}</td>
-        <td>${status}</td></tr>`;
-    }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px">' +
+        <td>${pet}</td><td>${status}</td></tr>`;
+    }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px">' +
       (state.data ? '没有匹配的居民' : '载入 .sav 存档后显示居民名册') + '</td></tr>';
 
     let pg = `<button data-pg="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>‹</button>`;
@@ -159,19 +186,34 @@
     $('#pager').innerHTML = pg;
   }
 
+  function renderPetSelect() {
+    const sel = $('#petSelect');
+    if (!sel) return;
+    const cat = petCatalog();
+    const cur = state.selected ? petId(state.selected) : '';
+    let html = '<option value="">无宠物</option>';
+    cat.forEach((_, id) => { html += `<option value="${id}">${id}</option>`; });
+    if (cur && !cat.has(cur)) html += `<option value="${cur}">${cur}</option>`;
+    sel.innerHTML = html;
+    sel.value = cur || '';
+    const ex = state.selected && state.selected.equippedPet && state.selected.equippedPet.extraData;
+    $('#petBonus').value = ex
+      ? `${ex.uniqueName || '未命名'} · ${ex.bonus || '加成未知'} +${ex.bonusValue ?? 0}` : '无';
+  }
+
   function renderEditor() {
     const c = state.selected;
     $('#editorBody').hidden = !c;
     $('#editorEmpty').hidden = !!c;
     $('#editorName').textContent = c ? `· ${nameOf(c).trim()} (ID ${c.serializeId})` : '';
-    if (!c) return;
     $$('#editorBody [data-path]').forEach(el => {
       const v = getPath(c, el.dataset.path);
       if (el.type === 'checkbox') el.checked = !!v;
       else el.value = v == null ? '' : v;
     });
-    $('#specialGrid').innerHTML = (c.stats && c.stats.stats || []).map((st, i) =>
+    $('#specialGrid').innerHTML = (c && c.stats && c.stats.stats || []).map((st, i) =>
       `<div><span>${SPECIAL[i] || '?'}</span><input type="number" min="0" max="10" data-special="${i}" value="${st.value}"></div>`).join('');
+    renderPetSelect();
   }
 
   function renderAll() { renderStats(); renderResources(); renderTable(); renderEditor(); }
@@ -184,7 +226,17 @@
   const bulk = {
     female: () => { chars().forEach(c => c.gender = 1); return '全部设为女性'; },
     male: () => { chars().forEach(c => c.gender = 2); return '全部设为男性'; },
-    pregnant: () => { chars().forEach(c => { c.pregnant = true; c.babyReady = true; }); return '全部怀孕且 baby ready'; },
+    randomGender: () => {
+      const nm = parseInt($('#maleCount').value, 10), nf = parseInt($('#femaleCount').value, 10);
+      if (!(nm >= 0) || !(nf >= 0)) { toast('请输入有效的男性 / 女性人数', true); return null; }
+      const cs = chars();
+      if (nm + nf > cs.length) { toast(`人数超出居民总数（${cs.length} 人）`, true); return null; }
+      const idx = shuffledIndices(cs.length);
+      idx.slice(0, nm).forEach(i => cs[i].gender = 2);
+      idx.slice(nm, nm + nf).forEach(i => cs[i].gender = 1);
+      return `随机设置 ${nm} 名男性、${nf} 名女性（其余 ${cs.length - nm - nf} 人保持不变）`;
+    },
+    pregnant: () => { chars().forEach(c => { c.pregnant = true; c.babyReady = true; }); return '全部怀孕且婴儿待产'; },
     notpregnant: () => { chars().forEach(c => { c.pregnant = false; c.babyReady = false; }); return '已清除怀孕状态'; },
     level: () => {
       const n = parseInt($('#levelInput').value, 10);
@@ -218,14 +270,25 @@
         if (!c.equipedWeapon) c.equipedWeapon = { id: w, type: 'Weapon', hasBeenAssigned: false, hasRandonWeaponBeenAssigned: false };
         else c.equipedWeapon.id = w;
       });
-      return `服装/武器统一为 ${label(o, OUTFITS)} + ${label(w, WEAPONS)}`;
+      return `服装 / 武器统一为 ${label(o, OUTFITS)} + ${label(w, WEAPONS)}`;
+    },
+    pet: () => {
+      if (!requireSelected()) return null;
+      const src = state.selected.equippedPet;
+      const v = src ? clone(src) : null;
+      let n = 0;
+      chars().forEach(c => {
+        if (v) { c.equippedPet = clone(v); n++; }
+        else if (c.equippedPet) { delete c.equippedPet; n++; }
+      });
+      return v ? `宠物统一为 ${v.id}（${n} 人）` : `已清除所有人的宠物（${n} 人）`;
     },
     special: () => {
       if (!requireSelected()) return null;
       const s = clone(state.selected.stats);
       chars().forEach(c => c.stats = clone(s));
       dedupeHashKeys();
-      return 'SPECIAL 属性已统一';
+      return 'S.P.E.C.I.A.L 属性已统一';
     },
     allFields: () => {
       if (!requireSelected()) return null;
@@ -287,10 +350,83 @@
   }
 
   function applyEquipmentAndSpecial() {
+    if (!state.data) { toast('请先载入存档', true); return; }
     if (!requireSelected()) return;
-    bulk.equipment(); bulk.special();
+    bulk.equipment(); bulk.special(); bulk.pet();
     dedupeHashKeys(); renderAll();
-    toast('✓ 已把选中居民的装备与属性应用到所有人');
+    toast('✓ 已把选中居民的服装 / 武器 / 属性 / 宠物应用到所有人');
+  }
+
+  /* ---------------- quick fixes (ported from rakion99/shelter-editor) ---------------- */
+  const quick = {
+    removeRocks: () => {
+      const v = state.data.vault || (state.data.vault = {});
+      const n = (v.rocks || []).length;
+      v.rocks = [];
+      return `移除岩石（原有 ${n} 块）`;
+    },
+    unlockRooms: () => {
+      const u = state.data.unlockableMgr || (state.data.unlockableMgr = {});
+      u.objectivesInProgress = []; u.completed = [];
+      u.claimed = (window.ROOM_UNLOCKS || []).slice();
+      return `解锁全部房间（${u.claimed.length} 项）`;
+    },
+    unlockRecipes: () => {
+      const sw = state.data.survivalW || (state.data.survivalW = {});
+      sw.recipes = (window.ALL_RECIPES || []).slice();
+      return `解锁全部配方（${sw.recipes.length} 项）`;
+    },
+    maxStats: () => {
+      let n = 0;
+      chars().forEach(c => ((c.stats && c.stats.stats) || []).forEach(s => { s.value = 10; n++; }));
+      return `全部居民属性拉满（${n} 项）`;
+    },
+    maxHappiness: () => {
+      chars().forEach(c => { if (!c.happiness) c.happiness = {}; c.happiness.happinessValue = 100; });
+      return `全部居民幸福度拉满（${chars().length} 人）`;
+    },
+    healAll: () => {
+      chars().forEach(c => {
+        if (!c.health) return;
+        c.health.radiationValue = 0;
+        c.health.healthValue = c.health.maxHealth;
+      });
+      return `治疗全部居民（${chars().length} 人）`;
+    },
+    clearEmergency: () => {
+      const rooms = (state.data.vault && state.data.vault.rooms) || [];
+      rooms.forEach(r => r.currentStateName = 'Idle');
+      return `清除所有房间紧急状态（${rooms.length} 间）`;
+    },
+    acceptWaiting: () => {
+      const s = state.data.dwellerSpawner || (state.data.dwellerSpawner = {});
+      const n = (s.dwellersWaiting || []).length;
+      s.dwellersWaiting = [];
+      return `接受所有等待中的居民（清空 ${n} 人等待队列）`;
+    },
+    unlockThemes: () => {
+      let n = 0;
+      const tl = ((state.data.survivalW || {}).collectedThemes || {}).themeList || [];
+      tl.forEach(t => {
+        if (!t.extraData) t.extraData = {};
+        t.extraData.partsCollectedCount = 9; t.extraData.IsNew = true; n++;
+      });
+      const ev = (state.data.specialTheme || {}).eventsThemes || {};
+      Object.keys(ev).forEach(k => {
+        const t = ev[k]; if (!t.extraData) t.extraData = {};
+        t.extraData.partsCollectedCount = 9;
+        t.extraData.IsCrafted = true; t.extraData.IsClaimed = true; t.extraData.IsNew = true; n++;
+      });
+      return `解锁全部主题（${n} 项）`;
+    }
+  };
+  const QUICK_ORDER = ['removeRocks', 'unlockRooms', 'unlockRecipes', 'maxStats', 'maxHappiness',
+                       'healAll', 'clearEmergency', 'acceptWaiting', 'unlockThemes'];
+  function applyQuick(names) {
+    if (!state.data) { toast('请先载入存档', true); return; }
+    const results = names.map(k => quick[k]()).filter(Boolean);
+    renderAll();
+    toast('✓ ' + (results.length === 1 ? results[0] : `已执行 ${results.length} 项快捷功能`));
   }
 
   /* ---------------- file io ---------------- */
@@ -355,7 +491,10 @@
   });
 
   $$('[data-bulk]').forEach(b => b.addEventListener('click', () => applyBulk(b.dataset.bulk)));
+  $$('[data-quick]').forEach(b => b.addEventListener('click', () => applyQuick([b.dataset.quick])));
+  $('#btnQuickAll').addEventListener('click', () => applyQuick(QUICK_ORDER));
   $('#btnApplyToAll').addEventListener('click', applyEquipmentAndSpecial);
+  $('#btnApplyToAllBottom').addEventListener('click', applyEquipmentAndSpecial);
   $('#btnRevertOne').addEventListener('click', () => {
     if (!state.selected || !state.snapshot) return;
     const orig = JSON.parse(state.snapshot).dwellers.dwellers.find(c => c.serializeId === state.selected.serializeId);
@@ -382,6 +521,19 @@
   $('#editorBody').addEventListener('change', e => {
     if (!state.selected) return;
     const el = e.target;
+    if (el.id === 'petSelect') {
+      const id = el.value;
+      if (!id) delete state.selected.equippedPet;
+      else {
+        const cat = petCatalog();
+        state.selected.equippedPet = cat.get(id) ? clone(cat.get(id)) :
+          { id, type: 'Pet', hasBeenAssigned: false, hasRandonWeaponBeenAssigned: false,
+            extraData: { uniqueName: '', bonus: '', bonusValue: 0 } };
+      }
+      renderPetSelect(); renderTable(); renderStats();
+      toast('✓ 宠物已更新');
+      return;
+    }
     if (el.dataset.special != null) state.selected.stats.stats[+el.dataset.special].value = +el.value;
     else if (el.dataset.path) {
       let v = el.type === 'checkbox' ? el.checked : el.value;

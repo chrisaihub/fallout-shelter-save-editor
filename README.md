@@ -20,10 +20,11 @@
 
 打开仓库根目录的 `index.html`（或用 GitHub Pages），拖入 `.sav` 文件即可。
 
-- Vault-Tec / Pip-Boy 风格深色界面，响应式布局
-- 概览统计、居民名册（搜索 / 排序 / 分页）、单居民详情编辑（含 SPECIAL 8 项）
-- 批量操作：全男性/女性、全体怀孕 + baby ready、统一等级、替换带 `*` 的名字、随机名字、小孩转成年、以某人统一装备/属性/全部字段、克隆到 N 人
-- 资源编辑；导出前自动做加密回读校验
+- Vault-Tec / Pip-Boy 风格深色界面，响应式布局，**全中文界面**
+- 概览统计、居民名册（搜索 / 排序 / 分页，含宠物列）、单居民详情编辑（含 S.P.E.C.I.A.L 8 项与宠物加成）
+- 批量操作：全男性/女性、**随机指定 N 名男性 + M 名女性**、全体怀孕 + 待产、统一等级、替换带 `*` 的名字、随机名字、小孩转成年、以某人统一装备 / 宠物 / 属性 / 全部字段、克隆到 N 人
+- **9 项快捷功能**（移植自原版编辑器）：移除岩石、解锁全部房间、解锁全部配方、全部居民属性拉满、全部居民幸福度拉满、治疗全部居民、清除所有房间紧急状态、接受所有等待中的居民、解锁全部主题；支持一键执行全部
+- 中文资源面板（自动列出存档中的全部资源）；导出前自动做加密回读校验
 - 装备与武器下拉使用游戏原名表（163 服装 + 181 武器）
 
 也可以本地起一个静态服务器：
@@ -61,7 +62,19 @@ python3 scripts/shelter_cli.py verify  Vault1.sav
 ]}
 ```
 
-可用 op：`set`、`set_many`、`starred_names`、`random_names`、`equipment_from`、`copy_fields`、`grow_children`、`clone_to`、`raw`。可直接 `from shelter_cli import ShelterSave, apply_spec` 作为库使用。
+可用 op：`set`、`set_many`、`starred_names`、`random_names`、`equipment_from`、`pets_from`、`copy_fields`、`grow_children`、`clone_to`、`raw`、`random_gender`、`quick`。可直接 `from shelter_cli import ShelterSave, apply_spec` 作为库使用。
+
+新增 op 示例：
+
+```json
+{"ops": [
+  {"op": "random_gender", "male": 20, "female": 30, "seed": 7},
+  {"op": "pets_from", "reference": {"name": "111111"}},
+  {"op": "quick", "all": true}
+]}
+```
+
+`quick` 也支持 `{"op":"quick","actions":["remove_rocks","heal_all"]}` 或 `{"op":"quick","action":"unlock_rooms"}`。9 个 action 与网页快捷功能一一对应。
 
 `examples/` 下有可直接套用的 spec 文件。
 
@@ -94,6 +107,7 @@ assets/
   app.js                   网页逻辑（解密、渲染、批量操作、导出）
   style.css                Vault-Tec 深色主题
   items.js                  163 服装 + 181 武器 ID → 名称
+  gamedata.js               完整配方表 (311) 与房间解锁表 (20)
   sjcl.js                   原项目打包的 sjcl（加解密）
 scripts/shelter_cli.py     零依赖核心库 + CLI
 skill/fallout-shelter-save-editor/

@@ -119,6 +119,11 @@ select { cursor: pointer; }
 .inline { display: flex; gap: 7px; align-items: center; }
 .inline .btn { flex: none; }
 .inline input { flex: 1; }
+.triple { display: grid; grid-template-columns: 1fr 1fr auto; gap: 7px; margin-top: 8px; }
+.triple input { width: 100%; padding: 7px 8px; font: 12px var(--mono); }
+.triple .btn { padding: 7px 9px; font-size: 11.5px; }
+.quick .btn { text-align: left; }
+.btn-grid.quick { gap: 6px; }
 
 /* ---------- dropzone / stats ---------- */
 .dropzone {
@@ -162,6 +167,8 @@ td.name { color: var(--text); font-weight: 600; }
 .tag.legendary { color: var(--amber); border-color: rgba(244,193,88,.35); background: rgba(244,193,88,.07); }
 .tag.rare { color: #8fb8ff; border-color: rgba(143,184,255,.3); }
 .tag.preg { color: var(--red); border-color: rgba(242,124,124,.3); }
+.tag.pet { color: var(--cyan); border-color: rgba(99,214,196,.3); max-width: 130px;
+  overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .pager { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: 12px;
   font: 11px var(--mono); color: var(--muted); flex-wrap: wrap; }
 .pager button { border: 1px solid var(--line); background: var(--bg-2); color: var(--muted);
