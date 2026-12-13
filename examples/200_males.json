@@ -1,0 +1,9 @@
+{
+  "ops": [
+    {"op": "clone_to", "count": 200, "template": {"name": "111111"},
+     "gender": 2, "pregnant": false, "babyReady": false},
+    {"op": "copy_fields", "reference": {"name": "111111"}, "fields": "*"},
+    {"op": "random_names", "seed": 42},
+    {"op": "set_many", "values": {"gender": 2, "pregnant": false, "babyReady": false}}
+  ]
+}

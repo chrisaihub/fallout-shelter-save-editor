@@ -1,0 +1,122 @@
+---
+name: fallout-shelter-save-editor
+description: 修改《辐射避难所》(Fallout Shelter) 的 .sav 存档：解密、批量改居民名字/性别/怀孕/等级/装备/武器/SPECIAL 属性、随机名字、小孩转成年、克隆人口到指定人数，再加密写回并回读校验。当用户上传或引用 .sav 文件并描述要改什么时使用。This skill should be used when a user provides a Fallout Shelter .sav save file and asks to modify dwellers, names, gender, pregnancy, levels, equipment, stats, or population count. Save format derived from rakion99/shelter-editor.
+agent_created: true
+---
+
+# Fallout Shelter 存档编辑
+
+## Overview
+
+把用户上传的 `.sav` 存档和用户用自然语言描述的要求，直接变成已修改好、可被游戏和原版编辑器正常打开的存档。核心是 `scripts/shelter_cli.py`：零第三方依赖、内置纯 Python AES-256-CBC，加解密结果与 rakion99/shelter-editor 的 sjcl 实现逐字节一致。
+
+## 工作流
+
+### 1. 先看清存档
+
+```bash
+python3 scripts/shelter_cli.py inspect <存档路径>
+python3 scripts/shelter_cli.py inspect <存档路径> --json
+```
+
+需要看具体字段时用 `decrypt <存档> -o /tmp/plain.json`，再按需读取。字段含义与存档结构见 `references/save-format.md`。
+
+### 2. 把需求翻译成 JSON spec
+
+写一份 spec 文件（推荐放 `/tmp/spec.json`），内容形如 `{"ops":[...]}`。每个 op 的字段见下表；`where` / `exclude` 用于按字段值筛选或排除，`reference` / `template` 用字段相等来定位唯一居民（如 `{"name":"111111"}` 或 `{"serializeId":18}`）。
+
+| op | 作用 | 关键参数 |
+|---|---|---|
+| `set` | 给匹配居民设置一个字段（支持点路径） | `path`, `value`, 可选 `where` / `exclude` |
+| `set_many` | 一次设置多个字段 | `values` 字典, 可选 `where` / `exclude` |
+| `starred_names` | 把 `name`/`lastName` 中含 `*` 的替换为英文名 | `value`, 可选 `exclude` |
+| `random_names` | 全部随机英文名（保证唯一，取自游戏原名池） | 可选 `seed`, `exclude` |
+| `equipment_from` | 所有人服装/武器与参照居民一致 | `reference`, 可选 `exclude` |
+| `copy_fields` | 把参照居民的任意字段（或 `"*"` 全部）复制给所有人 | `reference`, `fields`, 可选 `where` / `exclude` |
+| `grow_children` | 清空小孩成长任务与房间儿童列表，全部变成成年人 | 可选 `clean_notifications` |
+| `clone_to` | 以模板居民克隆补足到指定人数 | `count`, `template`, 可选 `gender`/`pregnant`/`babyReady`/`seed` |
+| `raw` | 改动存档 JSON 任意路径（非居民字段） | `path`, `value` |
+
+所有 op 执行完会自动去重 Angular 的 `$$hashKey`，避免克隆/复制后产生重复运行时 ID。
+
+### 3. 预演，再写入
+
+```bash
+python3 scripts/shelter_cli.py apply <存档> --spec /tmp/spec.json --dry-run
+python3 scripts/shelter_cli.py apply <存档> --spec /tmp/spec.json
+```
+
+`apply` 默认在首次写入前自动生成 `<存档>.bak` 备份，写入后用独立解密流程回读比对明文（忽略 `$$hashKey`），打印 `read-back verify: OK` 才算完成。若验证失败，用备份恢复并排查。
+
+### 4. 报告
+
+用简短表格说明改了哪些字段、影响多少人、备份路径、回读校验结果；主动指出容易误解的点（见下方注意事项）。
+
+## 常见需求 → spec 映射
+
+**「带 * 的名字改成英文名；全女性、怀孕且 baby ready；全部 1 级」**
+```json
+{"ops":[
+ {"op":"starred_names","value":"Taylor"},
+ {"op":"set_many","values":{"gender":1,"pregnant":true,"babyReady":true}},
+ {"op":"set","path":"experience.currentLevel","value":1},
+ {"op":"set","path":"experience.experienceValue","value":0}
+]}
+```
+
+**「小孩改成年；带 * 名字改成英文名但 111111 不改；全女性怀孕 baby ready；所有人服装武器与 111111 一致」**
+```json
+{"ops":[
+ {"op":"grow_children"},
+ {"op":"starred_names","value":"Morgan","exclude":{"name":"111111"}},
+ {"op":"set_many","values":{"gender":1,"pregnant":true,"babyReady":true}},
+ {"op":"equipment_from","reference":{"name":"111111"}}
+]}
+```
+
+**「改成 200 人、全男性、名字全随机、服装武器属性都与 111111 一致」**
+```json
+{"ops":[
+ {"op":"clone_to","count":200,"template":{"name":"111111"},"gender":2,"pregnant":false,"babyReady":false},
+ {"op":"copy_fields","reference":{"name":"111111"},"fields":"*"},
+ {"op":"random_names","seed":42},
+ {"op":"set_many","values":{"gender":2,"pregnant":false,"babyReady":false}}
+]}
+```
+注意 `clone_to` 与 `copy_fields` 的参照对象必须在执行到该 op 时仍能唯一定位；若先执行 `random_names`，就应改用 `{"serializeId":18}` 这类稳定的 ID 作参照。
+
+**只调整资源 / 顶层字段**
+```json
+{"ops":[{"op":"raw","path":"vault.storage.resources.Nuka","value":9999}]}
+```
+
+## 复杂需求
+
+当 spec ops 不足以表达时，写一个临时 Python 脚本直接调用库 API，避免重复实现加解密：
+
+```python
+import sys; sys.path.insert(0, "<skill目录>/scripts")
+from shelter_cli import ShelterSave, apply_spec, verify_write, dedupe_hashkeys
+save = ShelterSave.load("<存档>")
+for c in save.characters():
+    ...  # 任意修改 save.data
+save.write("<存档>")
+assert verify_write("<存档>", save)
+```
+
+也可用 `apply_spec(save, spec)` 混合使用 spec ops 与手写逻辑。
+
+## 注意事项
+
+- **人物对象有两处**：`dwellers.dwellers`（主居民）和 `questDwellers.dwellers`（任务中的角色副本，serializeId 可能与主居民重复）。`characters()` 已包含两者，批量操作会自动同步，避免任务结束后被覆盖回去。
+- **等级与经验成对修改**：只改 `experience.currentLevel` 不改 `experience.experienceValue`，游戏按经验重算时等级会立刻弹回。
+- **小孩不是角色字段**：由 `vault.rooms[*].children[]`、`taskMgr.tasks` 里 duration 10800 的成长任务、以及 `localNotificationMgr` 通知共同构成；必须用 `grow_children` 完整清理，不要只清空某个数组。若把成长任务改成已过期，游戏执行成长回调时会重新分配默认服装，可能覆盖本次统一后的装备。
+- **全男性时清掉怀孕状态**：`pregnant`/`babyReady` 对男性无意义；用户未明确要求怀孕时，设为 false。
+- **不要动 `uniqueData`**：它是传说角色外观模板 ID，改性别时也只改 `gender`。批量"全部字段与某人一致"会复制它，属预期行为，但需向用户说明可能有重复传说角色 ID。
+- **备份与还原**：默认自动备份 `.bak`；`--no-backup` 可关闭。还原直接复制备份覆盖即可。
+- **加解密格式**：AES-256-CBC + PKCS7 + base64，key 为 8 个大端 32-bit words，IV 为 ASCII `tu89geji340t89u2`。详见 `references/save-format.md`。
+
+## 资源
+
+- `scripts/shelter_cli.py` — 零依赖核心库 + CLI（inspect / decrypt / encrypt / apply / verify），可 import。
+- `references/save-format.md` — 存档结构、字段字典、加解密参数、op 实现细节与陷阱。

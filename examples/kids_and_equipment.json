@@ -1,0 +1,8 @@
+{
+  "ops": [
+    {"op": "grow_children"},
+    {"op": "starred_names", "value": "Morgan", "exclude": {"name": "111111"}},
+    {"op": "set_many", "values": {"gender": 1, "pregnant": true, "babyReady": true}},
+    {"op": "equipment_from", "reference": {"name": "111111"}}
+  ]
+}

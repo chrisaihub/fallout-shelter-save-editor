@@ -1,0 +1,8 @@
+{
+  "ops": [
+    {"op": "starred_names", "value": "Taylor"},
+    {"op": "set_many", "values": {"gender": 1, "pregnant": true, "babyReady": true}},
+    {"op": "set", "path": "experience.currentLevel", "value": 1},
+    {"op": "set", "path": "experience.experienceValue", "value": 0}
+  ]
+}

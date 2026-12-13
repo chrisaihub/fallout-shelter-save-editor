@@ -1,0 +1,19 @@
+# save files are private - never commit them
+*.sav
+*.sav.bak
+*.bak
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+
+# packaging / local testing
+dist/
+*.zip
+_selftest.sav
+http_server.log
+
+# os
+.DS_Store
+Thumbs.db
