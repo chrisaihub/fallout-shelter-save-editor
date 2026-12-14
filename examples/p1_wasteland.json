@@ -1,0 +1,6 @@
+{
+  "ops": [
+    {"op": "wasteland", "recall": true},
+    {"op": "stats_window", "sync": true}
+  ]
+}

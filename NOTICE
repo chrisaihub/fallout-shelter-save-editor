@@ -1,0 +1,26 @@
+Fallout Shelter Save Editor · Modern
+https://github.com/hendersonobrien123-ai/fallout-shelter-save-editor
+
+This is a derivative work of "shelter-editor" by rakion99
+(https://github.com/rakion99/shelter-editor), Copyright (C) 2017,
+licensed under the GNU Affero General Public License v3.0.
+The AES-256-CBC key/IV parameters, the outfit/weapon ID lists and the bundled
+sjcl library (assets/sjcl.js) originate from that project.
+
+The original save decryptor was published by fossd
+(http://fossd.bitballoon.com/).
+
+The pet catalog and Survival Guide collection code tables in
+assets/gamedata.js were compiled from public/gamedata/*.json of
+dneverson/fallout-shelter-save-editor
+(https://github.com/dneverson/fallout-shelter-save-editor),
+Copyright (c) dneverson, MIT licensed. The original MIT notice is retained
+in that upstream repository; those data files are redistributed here as part
+of this AGPL-3.0 work, with the MIT terms applying to the data themselves.
+
+This project as a whole is distributed under the
+GNU Affero General Public License v3.0; see LICENSE.
+
+Fallout Shelter and Vault-Tec are trademarks of Bethesda Softworks / ZeniMax
+Media. This project is not affiliated with or endorsed by them. It is an
+offline, local-only save-file tool intended for editing your own saves.

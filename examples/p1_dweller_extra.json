@@ -1,0 +1,5 @@
+{
+  "ops": [
+    {"op": "dweller_extra", "rarity": "Legendary", "clear_relations": true, "random_appearance": true, "seed": 42}
+  ]
+}

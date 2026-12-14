@@ -1,0 +1,6 @@
+{
+  "ops": [
+    {"op": "resources", "max": true, "extras": {"LunchBoxesCount": 99}},
+    {"op": "resources", "set": {"Nuka": 999999}}
+  ]
+}

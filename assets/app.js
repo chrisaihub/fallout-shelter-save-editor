@@ -36,7 +36,8 @@
   const $$ = s => Array.from(document.querySelectorAll(s));
   const clone = o => JSON.parse(JSON.stringify(o));
   const state = { data: null, fileName: '', selected: null, page: 1, search: '',
-                  sort: 'default', snapshot: null, originalText: null, roomSel: [] };
+                  sort: 'default', snapshot: null, originalText: null, roomSel: [],
+                  history: [], riskOps: new Set() };
 
   /* ---------------- crypto ---------------- */
   function decryptText(txt) {
@@ -158,7 +159,7 @@
         }
       }
     };
-    chars().forEach(c => fix(c, 'object:' + c.serializeId));
+    if (state.data) fix(state.data, 'root');   // full save tree, not just dwellers
     return n;
   }
   function randomPairs(n) {
@@ -420,11 +421,13 @@
     const rs = rooms(), by = new Map(rs.map(r => [r.deserializeID, r]));
     const a = by.get(state.roomSel[0]), b = by.get(state.roomSel[1]);
     if (!a || !b) { state.roomSel = []; renderRoomGrid(); return; }
+    pushHistory(`交换房间 #${a.deserializeID} ↔ #${b.deserializeID}`);
     const bak = [a.row, a.col, b.row, b.col];
     a.row = bak[2]; a.col = bak[3]; b.row = bak[0]; b.col = bak[1];
     const errs = roomGridErrors(rs);
     if (errs.length) {
       a.row = bak[0]; a.col = bak[1]; b.row = bak[2]; b.col = bak[3];
+      state.history.pop(); updateHistoryUI();
       toast('无法交换：' + errs[0], true); return;
     }
     const desc = `#${a.deserializeID} ${ROOM_CN[a.type] || a.type} ↔ #${b.deserializeID} ${ROOM_CN[b.type] || b.type}`;
@@ -436,11 +439,13 @@
     if (state.roomSel.length !== 1) return;
     const rs = rooms(), r = rs.find(x => x.deserializeID === state.roomSel[0]);
     if (!r) return;
+    pushHistory(`移动房间 #${r.deserializeID}`);
     const bak = [r.row, r.col];
     r.row = row; r.col = col;
     const errs = roomGridErrors(rs);
     if (errs.length) {
       r.row = bak[0]; r.col = bak[1];
+      state.history.pop(); updateHistoryUI();
       toast('无法移动：' + errs[0], true); return;
     }
     const desc = `#${r.deserializeID} ${ROOM_CN[r.type] || r.type}`;
@@ -449,7 +454,11 @@
     toast(`✓ 已把 ${desc} 移到 行${row} 列${col}（布局校验通过）`);
   }
 
-  function renderAll() { renderStats(); renderResources(); renderTable(); renderEditor(); renderRoomGrid(); }
+  function renderAll() {
+    renderStats(); renderResources(); renderTable(); renderEditor(); renderRoomGrid();
+    const dr = $('#diffReport');
+    if (dr && !dr.hidden) renderDiffReport();
+  }
 
   /* ---------------- bulk operations ---------------- */
   function requireSelected() {
@@ -577,14 +586,27 @@
         (c.stats && c.stats.stats || []).forEach((st, j) => st.$$hashKey = c.$$hashKey + '_s' + j);
         a.push(c);
       }
-      return `新增 ${need} 人，现共 ${a.length} 人`;
+      // P0: keep vault.rooms[].dwellers and savedRoom consistent (2 dwellers/cell).
+      const rl = rooms(), byId = new Map(rl.map(r => [r.deserializeID, r]));
+      const cap = r => 2 * roomWidth(r);
+      let assigned = 0, unassigned = 0;
+      a.slice(-need).forEach(c => {
+        let r = byId.get(c.savedRoom);
+        if (!r || r.type === 'Elevator' || (r.dwellers || []).length >= cap(r))
+          r = rl.find(x => x.type !== 'Elevator' && (x.dwellers || []).length < cap(x));
+        if (!r) { c.savedRoom = -1; unassigned++; }
+        else { c.savedRoom = r.deserializeID; (r.dwellers || (r.dwellers = [])).push(c.serializeId); assigned++; }
+      });
+      return `新增 ${need} 人，现共 ${a.length} 人（分派进房间 ${assigned} 人` +
+             (unassigned ? `，未分配 ${unassigned} 人` : '') + '）';
     }
   };
 
   function applyBulk(name) {
     if (!state.data) { toast('请先载入存档', true); return; }
+    pushHistory('批量：' + name);
     const msg = bulk[name]();
-    if (msg === null) return;
+    if (msg === null) { state.history.pop(); updateHistoryUI(); return; }
     dedupeHashKeys();
     renderAll();
     toast('✓ ' + msg);
@@ -593,6 +615,7 @@
   function applyEquipmentAndSpecial() {
     if (!state.data) { toast('请先载入存档', true); return; }
     if (!requireSelected()) return;
+    pushHistory('装备 / 属性 / 宠物应用到全员');
     bulk.equipment(); bulk.special(); bulk.pet();
     dedupeHashKeys(); renderAll();
     toast('✓ 已把选中居民的服装 / 武器 / 属性 / 宠物应用到所有人');
@@ -607,20 +630,28 @@
       return `移除岩石（原有 ${n} 块）`;
     },
     unlockRooms: () => {
+      // P0: union instead of overwrite; never discard objective progress.
       const u = state.data.unlockableMgr || (state.data.unlockableMgr = {});
-      u.objectivesInProgress = []; u.completed = [];
-      u.claimed = (window.ROOM_UNLOCKS || []).slice();
-      return `解锁全部房间（${u.claimed.length} 项）`;
+      const cur = u.claimed || [], have = new Set(cur);
+      (window.ROOM_UNLOCKS || []).forEach(x => { if (!have.has(x)) { cur.push(x); have.add(x); } });
+      u.claimed = cur;
+      return `解锁全部房间（${u.claimed.length} 项，保留进行中的目标进度）`;
     },
     unlockRecipes: () => {
+      // P0: keep save-specific recipe IDs, only add missing ones.
       const sw = state.data.survivalW || (state.data.survivalW = {});
-      sw.recipes = (window.ALL_RECIPES || []).slice();
-      return `解锁全部配方（${sw.recipes.length} 项）`;
+      const cur = sw.recipes || [], have = new Set(cur);
+      (window.ALL_RECIPES || []).forEach(x => { if (!have.has(x)) { cur.push(x); have.add(x); } });
+      sw.recipes = cur;
+      return `解锁全部配方（${sw.recipes.length} 项，保留存档特有配方）`;
     },
     maxStats: () => {
-      let n = 0;
-      chars().forEach(c => ((c.stats && c.stats.stats) || []).forEach(s => { s.value = 10; n++; }));
-      return `全部居民属性拉满（${n} 项）`;
+      // P0: clear training exp at max value, keep `mod` (equipment/pet bonus).
+      let n = 0, cleared = 0;
+      chars().forEach(c => ((c.stats && c.stats.stats) || []).forEach(s => {
+        s.value = 10; if (s.exp) { s.exp = 0; cleared++; } n++;
+      }));
+      return `全部居民属性拉满（${n} 项，清除训练进度 ${cleared} 项，保留装备加成）`;
     },
     maxHappiness: () => {
       chars().forEach(c => { if (!c.happiness) c.happiness = {}; c.happiness.happinessValue = 100; });
@@ -698,9 +729,512 @@
                        'unlockCollection', 'maxRooms'];
   function applyQuick(names) {
     if (!state.data) { toast('请先载入存档', true); return; }
+    pushHistory(names.length === 1 ? '快捷：' + names[0] : `快捷功能（${names.length} 项）`);
     const results = names.map(k => quick[k]()).filter(Boolean);
     renderAll();
     toast('✓ ' + (results.length === 1 ? results[0] : `已执行 ${results.length} 项快捷功能`));
+  }
+
+  /* ---------------- history / diff / spec engine (P2) ---------------- */
+  function pushHistory(label) {
+    if (!state.data) return;
+    state.history.push({ label, snapshot: JSON.stringify(state.data) });
+    if (state.history.length > 20) state.history.shift();
+    updateHistoryUI();
+  }
+  function updateHistoryUI() {
+    const b = $('#btnUndo');
+    if (b) { b.disabled = state.history.length === 0;
+      b.textContent = state.history.length ? `撤销上一步（${state.history.length}）` : '撤销上一步'; }
+  }
+  function undoStep() {
+    if (!state.history.length) { toast('没有可撤销的操作', true); return; }
+    const h = state.history.pop();
+    state.data = JSON.parse(h.snapshot);
+    state.selected = null; state.roomSel = [];
+    renderAll(); updateHistoryUI();
+    toast('✓ 已撤销：' + h.label);
+  }
+  function diffPaths(a, b, limit = 3000) {
+    const out = [];
+    const walk = (x, y, p) => {
+      if (out.length >= limit) return;
+      if (x === null || y === null || typeof x !== typeof y || Array.isArray(x) !== Array.isArray(y)) {
+        if (x !== y) out.push(p); return;
+      }
+      if (Array.isArray(x)) {
+        if (x.length !== y.length) out.push(`${p}[length ${x.length}->${y.length}]`);
+        for (let i = 0; i < Math.min(x.length, y.length); i++) walk(x[i], y[i], p + '/' + i);
+      } else if (x && typeof x === 'object') {
+        new Set([...Object.keys(x), ...Object.keys(y)]).forEach(k => {
+          if (!(k in x) || !(k in y)) out.push(p + '/' + k);
+          else walk(x[k], y[k], p + '/' + k);
+        });
+      } else if (x !== y) out.push(p);
+    };
+    walk(a, b, '');
+    return out;
+  }
+  function currentDiff() { return state.snapshot ? diffPaths(JSON.parse(state.snapshot), state.data) : []; }
+  function renderDiffReport() {
+    const box = $('#diffReport'); if (!box) return;
+    const paths = currentDiff();
+    if (!paths.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    const risks = [...state.riskOps].map(k => (window.OP_DATA.ops[k] || {}).label || k);
+    box.innerHTML = `<strong>改动清单</strong>：共 ${paths.length} 处 JSON 路径变化` +
+      (risks.length ? ` · <span class="risk">高风险操作：${risks.join('、')}</span>` : '') +
+      `<div class="diff-paths">${paths.slice(0, 30).map(escHtml).join('<br>')}` +
+      (paths.length > 30 ? `<br>… 另有 ${paths.length - 30} 处` : '') + '</div>';
+  }
+  function buildExportReport() {
+    const el = $('#exportReport'); if (!el) return;
+    const paths = currentDiff(), risks = [...state.riskOps];
+    el.hidden = false;
+    el.innerHTML = `<strong>导出前校验</strong>：加密回读校验通过 · 改动 ${paths.length} 处` +
+      (risks.length ? ` · <span class="risk">含高风险操作 ${risks.join('、')}，建议先备份存档</span>` : '') +
+      ` · 历史快照 ${state.history.length} 步可撤销`;
+  }
+  function assignDwellerToRoom(c) {
+    const rs = rooms(), byId = new Map(rs.map(r => [r.deserializeID, r]));
+    const cap = r => 2 * roomWidth(r);
+    let r = byId.get(c.savedRoom);
+    if (!r || r.type === 'Elevator' || (r.dwellers || []).length >= cap(r))
+      r = rs.find(x => x.type !== 'Elevator' && (x.dwellers || []).length < cap(x));
+    if (!r) { c.savedRoom = -1; return null; }
+    c.savedRoom = r.deserializeID;
+    (r.dwellers || (r.dwellers = [])).push(c.serializeId);
+    return r.deserializeID;
+  }
+  function newWastelandTeam(c, index, resKeys) {
+    const res = {}, bonus = {};
+    resKeys.forEach(k => { res[k] = 0; bonus[k] = 0; });
+    res.StimPack = 25; res.RadAway = 25;
+    const equip = { storage: { resources: res, bonus }, inventory: { items: [] },
+      dwellers: [], questClues: [], collectedThemes: { themeList: [] } };
+    const perf = {};
+    ['numberCombatsWon', 'numberCriticalHitsPerformed', 'numberPerfectCriticalHitsPerformed',
+     'numberContainersCollected', 'numberCapsCollected', 'numberLevelsGained',
+     'numberLevelsGainedWithBonus'].forEach(k => perf[k] = 0);
+    return { dwellers: [c.serializeId], actors: [], returnTripDuration: 0,
+      elapsedTimeAliveExploring: 0, elapsedReturningTime: 0, teamIndex: index,
+      teamType: 'Explore', status: 'Exploring', logs: [], missedEncounters: 0,
+      introMessages: 0, notificationID: -1, notificationQuestArrivalID: -1,
+      isForceReturningToVault: false, isSkippingTime: false, isDoingQuest: false,
+      questSucceeded: false, questDone: false, teamEquipment: equip,
+      questteamQuestSeed: -1, retryCount: 0, questOverallPerformance: perf,
+      initialItems: [{ initWeapon: (c.equipedWeapon || {}).id || '',
+        initOutfit: (c.equipedOutfit || {}).id || '', initPet: (c.equippedPet || {}).id || '' }],
+      postQuestStimpakDifference: 0, postQuestRadawayDifference: 0, initialRadDamage: [] };
+  }
+
+  // Web implementation of the shared op semantics (mirrors scripts/shelter_cli.py).
+  // Helpers shared by the dweller-level ops below.
+  const matchDweller = (c, where, exclude) => {
+    if (exclude && Object.entries(exclude).some(([k, v]) => getPath(c, k) === v)) return false;
+    if (!where) return true;
+    return Object.entries(where).every(([k, v]) => getPath(c, k) === v);
+  };
+  const findRef = ref => {
+    const hits = dwellers().filter(c => matchDweller(c, ref));
+    if (hits.length !== 1) throw new Error(`reference 匹配到 ${hits.length} 位居民（需恰好 1 位）`);
+    return hits[0];
+  };
+  const seeded = s => { let x = (s ?? 1) >>> 0; return () => {
+    x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; };
+  const namePairs = (n, seed) => {
+    const r = seeded(seed ?? 1), out = [], used = new Set();
+    while (out.length < n) {
+      const p = [FIRST_NAMES[Math.floor(r() * FIRST_NAMES.length)],
+                 LAST_NAMES[Math.floor(r() * LAST_NAMES.length)]], k = p.join('|');
+      if (!used.has(k)) { used.add(k); out.push(p); }
+    }
+    return out;
+  };
+
+  const OP_IMPL = {
+    set(o) {
+      if (!('path' in o) || !('value' in o)) throw new Error('set 需要 path 与 value');
+      const hits = chars().filter(c => matchDweller(c, o.where, o.exclude));
+      hits.forEach(c => setPath(c, o.path, clone(o.value)));
+      return { path: o.path, changed: hits.length };
+    },
+    set_many(o) {
+      if (!o.values) throw new Error('set_many 需要 values');
+      const hits = chars().filter(c => matchDweller(c, o.where, o.exclude));
+      hits.forEach(c => Object.entries(o.values).forEach(([p, v]) => setPath(c, p, clone(v))));
+      return { paths: Object.keys(o.values), changed: hits.length };
+    },
+    starred_names(o) {
+      const v = o.value ?? 'Morgan'; let n = 0;
+      chars().forEach(c => {
+        if (o.exclude && matchDweller(c, null, o.exclude)) return;
+        ['name', 'lastName'].forEach(k => {
+          if (String(c[k] || '').includes('*')) { c[k] = v; n++; }
+        });
+      });
+      return { name: v, changed_fields: n };
+    },
+    random_names(o) {
+      const targets = chars().filter(c => !(o.exclude && matchDweller(c, null, o.exclude)));
+      const pairs = namePairs(targets.length, o.seed);
+      targets.forEach((c, i) => { c.name = pairs[i][0]; c.lastName = pairs[i][1]; });
+      return { changed: targets.length };
+    },
+    equipment_from(o) {
+      const ref = findRef(o.reference || { name: '111111' });
+      const targets = chars().filter(c => !(o.exclude && matchDweller(c, null, o.exclude)));
+      targets.forEach(c => {
+        ['equipedOutfit', 'equipedWeapon'].forEach(k => {
+          if (c[k] && typeof c[k] === 'object' && ref[k]) c[k].id = ref[k].id;
+          else if (ref[k]) c[k] = clone(ref[k]);
+        });
+      });
+      return { reference: o.reference, outfit: (ref.equipedOutfit || {}).id,
+               weapon: (ref.equipedWeapon || {}).id, changed: targets.length };
+    },
+    copy_fields(o) {
+      const ref = findRef(o.reference || { name: '111111' });
+      const protectedK = new Set(['serializeId', 'name', 'lastName', '$$hashKey']);
+      let fields = o.fields || '*';
+      if (fields === '*') fields = Object.keys(ref).filter(k => !protectedK.has(k));
+      if (!Array.isArray(fields)) throw new Error('copy_fields.fields 需为数组或 "*"');
+      const targets = chars().filter(c => matchDweller(c, o.where, o.exclude));
+      targets.forEach(c => fields.forEach(f => {
+        if (protectedK.has(f)) return;
+        if (f in ref) setPath(c, f, clone(ref[f]));
+        else if (f.includes('.')) { const seg = f.split('.'),
+               parent = getPath(c, seg.slice(0, -1).join('.'));
+               if (parent && typeof parent === 'object') delete parent[seg[seg.length - 1]]; }
+        else delete c[f];
+      }));
+      return { reference: o.reference, fields, changed: targets.length };
+    },
+    grow_children(o) {
+      const growIds = new Set(), notifIds = new Set();
+      rooms().forEach(r => (r.children || []).forEach(ch => {
+        if ('taskID' in ch) growIds.add(ch.taskID);
+        if (ch.notificationID != null && ch.notificationID !== -1) notifIds.add(ch.notificationID);
+      }));
+      rooms().forEach(r => { if (r.children && r.children.length) r.children = []; });
+      const tm = state.data.taskMgr || (state.data.taskMgr = {});
+      tm.tasks = (tm.tasks || []).filter(t => !growIds.has(t.id));
+      const lm = state.data.localNotificationMgr;
+      if (lm && o.clean_notifications !== false) {
+        lm.AndroidNotifications = (lm.AndroidNotifications || []).filter(n => !notifIds.has(n.ID));
+        lm.UniqueIDS = (lm.UniqueIDS || []).filter(i => !notifIds.has(i));
+      }
+      return { removed_tasks: growIds.size, removed_notifications: notifIds.size };
+    },
+    clone_to(o) {
+      const count = +(o.count || 0), a = dwellers();
+      if (count < a.length) throw new Error(`count ${count} 小于当前人口 ${a.length}`);
+      const need = count - a.length;
+      if (!need) return { added: 0, total: a.length };
+      const ref = findRef(o.template || { name: '111111' });
+      const tpl = clone(ref), used = new Set(a.map(c => `${c.name}|${c.lastName}`));
+      const pairs = namePairs(need + a.length + 8, o.seed).filter(p => !used.has(p.join('|')));
+      const maxId = Math.max(...a.map(c => c.serializeId));
+      let hash = Math.max(0, ...chars().map(c => +(c.$$hashKey || 0)));
+      let added = 0, assigned = 0;
+      for (let i = 0; i < need; i++) {
+        const c = clone(tpl);
+        c.serializeId = maxId + i + 1;
+        c.$$hashKey = String(++hash);
+        [c.name, c.lastName] = pairs[i] || ['Dweller', String(i)];
+        if ('gender' in o) c.gender = o.gender;
+        if ('pregnant' in o) c.pregnant = o.pregnant;
+        if ('babyReady' in o) c.babyReady = o.babyReady;
+        a.push(c); added++;
+        if (assignDwellerToRoom(c) !== null) assigned++;
+      }
+      return { added, total: a.length, rooms_assigned: assigned };
+    },
+    raw(o) {
+      if (!('path' in o) || !('value' in o)) throw new Error('raw 需要 path 与 value');
+      setPath(state.data, o.path, clone(o.value));
+      return { path: o.path };
+    },
+    random_gender(o) {
+      const r = seeded(o.seed ?? 1), idx = chars().map((c, i) => i);
+      for (let i = idx.length - 1; i > 0; i--) {
+        const j = Math.floor(r() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]];
+      }
+      const cs = chars(), nm = +(o.male || 0), nf = +(o.female || 0);
+      if (nm + nf > cs.length) throw new Error('男女人数之和超过居民总数');
+      idx.slice(0, nm).forEach(i => { cs[i].gender = 2; });
+      idx.slice(nm, nm + nf).forEach(i => { cs[i].gender = 1; });
+      return { male: nm, female: nf };
+    },
+    pets_from(o) {
+      const ref = findRef(o.reference || { name: '111111' });
+      let pet = ref.equippedPet ? clone(ref.equippedPet) : null;
+      if (o.pet_id || o.pet_name) {
+        const cat = petCatalog(), hit = o.pet_id ? cat.get(o.pet_id) :
+          [...cat.values()].find(p => (p.obj.extraData || {}).uniqueName === o.pet_name);
+        if (!hit) throw new Error('找不到宠物 ' + (o.pet_id || o.pet_name));
+        pet = clone(hit.obj);
+      }
+      if (!pet) throw new Error('参考居民没有宠物，请指定 pet_id / pet_name');
+      chars().forEach(c => { c.equippedPet = clone(pet); });
+      return { pet: pet.id, changed: chars().length };
+    },
+    resources(o) {
+      const v = state.data.vault || (state.data.vault = {});
+      const st = v.storage || (v.storage = {}), r = st.resources || (st.resources = {});
+      let n = 0;
+      if (o.max) { const x = o.max_value ?? 999999;
+        Object.keys(r).forEach(k => { if (r[k] !== x) { r[k] = x; n++; } }); }
+      Object.entries(o.set || {}).forEach(([k, x]) => { if (r[k] !== x) { r[k] = x; n++; } });
+      Object.entries(o.extras || {}).forEach(([k, x]) => { if (v[k] !== x) { v[k] = x; n++; } });
+      return { changed: n };
+    },
+    inventory(o) {
+      const v = state.data.vault || (state.data.vault = {});
+      const inv = v.inventory || (v.inventory = {}), items = inv.items || (inv.items = []);
+      const have = new Set(items.map(i => i.id + '|' + i.type));
+      let added = 0, removed = 0, tweaked = 0;
+      if (o.clear) { removed = items.length; items.length = 0; have.clear(); }
+      const specs = [];
+      (o.add || []).forEach(x => specs.push(typeof x === 'string' ? { id: x, type: o.type || 'Weapon' } : x));
+      (o.ids || []).forEach(x => specs.push({ id: x, type: o.type || 'Weapon' }));
+      if (o.add_pet_catalog) (window.PET_CATALOG || []).forEach(p => specs.push({
+        id: p.id, type: 'Pet', extraData: { uniqueName: p.baseName, bonus: p.bonus, bonusValue: p.bonusMin } }));
+      specs.forEach(s => {
+        const t = s.type || 'Weapon';
+        if (!s.id || have.has(s.id + '|' + t)) return;
+        const item = { id: s.id, type: t, hasBeenAssigned: false, hasRandonWeaponBeenAssigned: false };
+        if (s.extraData) item.extraData = clone(s.extraData);
+        items.push(item); have.add(s.id + '|' + t); added++;
+      });
+      const rm = o.remove;
+      if (rm) {
+        const rids = new Set(Array.isArray(rm) ? rm : (rm.ids || []));
+        const rtype = Array.isArray(rm) ? null : rm.type, before = items.length;
+        inv.items = items.filter(i => !rids.has(i.id) && (!rtype || i.type !== rtype));
+        removed += before - inv.items.length;
+      }
+      if ('bonus_value' in o) inv.items.forEach(i => {
+        if (i.type === 'Pet') { (i.extraData || (i.extraData = {})).bonusValue = o.bonus_value; tweaked++; }
+      });
+      return { added, removed_items: removed, bonus_tweaked: tweaked, total: inv.items.length };
+    },
+    rooms(o) {
+      const rs = rooms(), c = { power: 0, repair: 0, clear_rush: 0, idle: 0, emergency_done: 0 };
+      rs.forEach(r => {
+        if (o.power && r.power !== true) { r.power = true; c.power++; }
+        if (o.repair) {
+          if (r.roomHealth && r.roomHealth.damageValue) { r.roomHealth.damageValue = 0; c.repair++; }
+          if (r.broken) { r.broken = false; c.repair++; }
+        }
+        if (o.clear_rush && r.rushTask != null && r.rushTask !== -1) { r.rushTask = -1; c.clear_rush++; }
+        if (o.idle && r.currentStateName !== 'Idle') { r.currentStateName = 'Idle'; r.currentState = {}; c.idle++; }
+        if (o.emergency_done && r.emergencyDone !== true) { r.emergencyDone = true; c.emergency_done++; }
+      });
+      return { rooms: rs.length, ...c };
+    },
+    room_layout(o) {
+      if (o.inspect) return { rooms: rooms().length, grid_valid: !roomGridErrors(rooms()).length };
+      const r = {};
+      if (o.upgrade) { const t = o.level ?? 3; let n = 0;
+        rooms().forEach(x => { if (roomCanUpgrade(x) && x.level !== t) { x.level = t; n++; } });
+        r.upgraded = n; }
+      if (o.merge) { let n = 0, skip = 0; const t = o.merge_level ?? 3;
+        rooms().forEach(x => { if (!roomCanUpgrade(x) || x.mergeLevel === t) return;
+          const old = x.mergeLevel; x.mergeLevel = t;
+          if (roomGridErrors(rooms()).length) { x.mergeLevel = old; skip++; } else n++; });
+        r.merged = n; r.merge_skipped = skip; }
+      if (o.swap) { const [i1, i2] = o.swap, rs = rooms();
+        const a = rs.find(x => x.deserializeID === i1), b = rs.find(x => x.deserializeID === i2);
+        if (!a || !b) throw new Error('swap: 找不到房间 ' + o.swap);
+        const bak = [a.row, a.col, b.row, b.col];
+        [a.row, a.col, b.row, b.col] = [b.row, b.col, a.row, a.col];
+        const errs = roomGridErrors(rs);
+        if (errs.length) { [a.row, a.col, b.row, b.col] = bak; throw new Error('swap 会破坏布局：' + errs[0]); }
+        r.swapped = true; }
+      if (o.move) { const rs = rooms(), x = rs.find(y => y.deserializeID === o.move.id);
+        if (!x) throw new Error('move: 找不到房间 ' + o.move.id);
+        const bak = [x.row, x.col]; x.row = o.move.row; x.col = o.move.col;
+        const errs = roomGridErrors(rs);
+        if (errs.length) { [x.row, x.col] = bak; throw new Error('move 会破坏布局：' + errs[0]); }
+        r.moved = true; }
+      const errs = roomGridErrors(rooms());
+      r.grid_valid = !errs.length;
+      if (errs.length) throw new Error('布局非法：' + errs[0]);
+      return r;
+    },
+    wasteland(o) {
+      const v = state.data.vault || (state.data.vault = {});
+      const w = v.wasteland || (v.wasteland = {}), teams = w.teams || (w.teams = []);
+      const rids = new Set(o.recall_ids || []), all = !!(o.recall || o.recall_all);
+      const keep = [], back = [];
+      teams.forEach(t => { const ids = t.dwellers || [];
+        if (all || ids.some(i => rids.has(i))) back.push(...ids); else keep.push(t); });
+      w.teams = keep;
+      const byId = new Map(dwellers().map(c => [c.serializeId, c]));
+      let assigned = 0;
+      back.forEach(sid => { const c = byId.get(sid); if (!c) return;
+        c.WillGoToWasteland = false; c.savedRoom = -1;
+        if (assignDwellerToRoom(c) !== null) assigned++; });
+      let edits = 0;
+      Object.entries(o.set_field || {}).forEach(([k, val]) => keep.forEach(t => { t[k] = clone(val); edits++; }));
+      return { recalled: back.length, teams_left: keep.length, rooms_assigned: assigned, field_edits: edits };
+    },
+    send_to_wasteland(o) {
+      const count = +(o.count || 1), v = state.data.vault || (state.data.vault = {});
+      const w = v.wasteland || (v.wasteland = {}), teams = w.teams || (w.teams = []);
+      const busy = new Set(teams.flatMap(t => t.dwellers || []));
+      let pool = dwellers().filter(c => !busy.has(c.serializeId));
+      if (count > pool.length) throw new Error('可派人数不足：' + pool.length);
+      let seed = o.seed ?? 20261214;
+      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      if (o.order !== 'first') for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const chosen = pool.slice(0, count), resKeys = Object.keys((v.storage || {}).resources || {});
+      chosen.forEach(c => { teams.push(newWastelandTeam(c, teams.length, resKeys));
+        c.WillGoToWasteland = true; c.savedRoom = -1; });
+      const sent = new Set(chosen.map(c => c.serializeId));
+      rooms().forEach(r => { if (r.dwellers) r.dwellers = r.dwellers.filter(x => !sent.has(x)); });
+      w.allTimeTeamsCounter = (w.allTimeTeamsCounter || 0) + chosen.length;
+      const sw = (state.data.StatsWindow || {}).vaultData;
+      if (sw && 'dwellersSentWasteland' in sw) sw.dwellersSentWasteland += chosen.length;
+      return { sent: chosen.length, teams: teams.length };
+    },
+    objectives(o) {
+      const n = { slots: 0, requirements: 0, achievements: 0 };
+      const om = state.data.objectiveMgr || (state.data.objectiveMgr = {});
+      if (o.complete) {
+        (om.slotArray || []).forEach(slot => {
+          const obj = slot.objective || {};
+          if (obj.completed !== true) { obj.completed = true; n.slots++; }
+          (obj.requirements || []).forEach(q => { if (q.satisfied !== true) { q.satisfied = true; n.requirements++; } });
+        });
+        const ach = (state.data.vault || {}).Achievements || {};
+        (ach.objectivesInProgress || []).forEach(obj => {
+          if (obj.completed !== true) { obj.completed = true; n.achievements++; }
+          (obj.requirements || []).forEach(q => { if (q.satisfied !== true) { q.satisfied = true; n.requirements++; } });
+        });
+      }
+      if ('nuka_quantum' in o) { om.nukaQuantumIncrement = o.nuka_quantum; n.nuka_quantum = o.nuka_quantum; }
+      return n;
+    },
+    stats_window(o) {
+      const sw = (state.data.StatsWindow || (state.data.StatsWindow = {})).vaultData ||
+                 (state.data.StatsWindow.vaultData = {});
+      let n = 0;
+      if (o.sync) {
+        const derived = {
+          totalLifetimeDwellers: Math.max(sw.totalLifetimeDwellers || 0, dwellers().length),
+          highestDwellerCount: Math.max(sw.highestDwellerCount || 0, dwellers().length),
+          dwellersSentWasteland: Math.max(sw.dwellersSentWasteland || 0,
+            (((state.data.vault || {}).wasteland || {}).teams || []).length) };
+        Object.entries(derived).forEach(([k, v]) => { if (sw[k] !== v) { sw[k] = v; n++; } });
+      }
+      Object.entries(o.set || {}).forEach(([k, v]) => { if (sw[k] !== v) { sw[k] = v; n++; } });
+      return { changed: n };
+    },
+    time(o) {
+      const n = { tasks_completed: 0, advanced: 0, risk: 'high' };
+      const tm = state.data.taskMgr || (state.data.taskMgr = {}), tasks = tm.tasks || (tm.tasks = []);
+      if (o.complete_tasks) tasks.forEach(t => {
+        if (t.endTime !== t.startTime) { t.endTime = t.startTime || 0; n.tasks_completed++; }
+      });
+      if (o.advance) { const t = state.data.timeMgr || (state.data.timeMgr = {});
+        ['gameTime', 'time'].forEach(k => { if (k in t) t[k] += o.advance; }); n.advanced = o.advance; }
+      return n;
+    },
+    dweller_extra(o) {
+      let seed = o.seed ?? 1;
+      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      const n = { dwellers: 0, fields: 0, relations_cleared: 0, appearance: 0 };
+      chars().forEach(c => {
+        n.dwellers++;
+        if ('rarity' in o && c.rarity !== o.rarity) { c.rarity = o.rarity; n.fields++; }
+        Object.entries(o.fields || {}).forEach(([path, val]) => {
+          const seg = path.split('.'); let t = c;
+          for (let i = 0; i < seg.length - 1; i++) t = t[seg[i]] || (t[seg[i]] = {});
+          if (t[seg[seg.length - 1]] !== val) { t[seg[seg.length - 1]] = clone(val); n.fields++; }
+        });
+        if (o.clear_relations) { c.relations = { relations: [], partner: -1, lastPartner: -1,
+          ascendants: [-1, -1, -1, -1, -1, -1] }; n.relations_cleared++; }
+        if (o.random_appearance) {
+          c.skinColor = Math.floor(rnd() * 16777215) + 4278190080;
+          c.hairColor = Math.floor(rnd() * 16777215) + 4278190080;
+          c.hair = String(Math.floor(rnd() * 29) + 1); n.appearance++;
+        }
+      });
+      return n;
+    },
+    quick(o) {
+      let acts;
+      if (o.all) acts = QUICK_ORDER.slice();
+      else if (o.actions) acts = Array.isArray(o.actions) ? o.actions : [o.actions];
+      else if (o.action) acts = [o.action];
+      else throw new Error('quick 需要 all / actions / action');
+      const map = { remove_rocks: 'removeRocks', unlock_rooms: 'unlockRooms', unlock_recipes: 'unlockRecipes',
+        max_stats: 'maxStats', max_happiness: 'maxHappiness', heal_all: 'healAll', heal_mr_handy: 'healMrHandy',
+        clear_emergency: 'clearEmergency', accept_waiting: 'acceptWaiting', unlock_themes: 'unlockThemes',
+        unlock_collection: 'unlockCollection', max_rooms: 'maxRooms' };
+      let n = 0;
+      acts.forEach(a => { const k = map[a]; if (!k || !quick[k]) throw new Error('未知 quick action: ' + a); quick[k](); n++; });
+      return { executed: n };
+    }
+  };
+
+  // Mirrors scripts/shelter_cli.py::check_spec — errors block (--strict),
+  // warnings are advisory only.
+  function validateSpec(spec) {
+    const errors = [], warns = [], ops = (window.OP_DATA || {}).ops || {};
+    (spec.ops || []).forEach(o => {
+      const info = ops[o.op];
+      if (!info) { errors.push('未知 op: ' + o.op); return; }
+      const allowed = new Set([...(info.params || []), 'op']);
+      const unknown = Object.keys(o).filter(k => !allowed.has(k));
+      if (unknown.length) errors.push(`${o.op} 未识别参数 ${unknown.join(', ')}`);
+      if (!OP_IMPL[o.op]) errors.push(`网页暂不支持 ${o.op}（请用 CLI）`);
+      if (info.risk === 'high') warns.push(`高风险：${info.label}`);
+    });
+    return { errors, warns };
+  }
+  function runSpec(spec, dry) {
+    if (!state.data) { toast('请先载入存档', true); return null; }
+    const check = validateSpec(spec);
+    if (check.errors.length) throw new Error('spec 校验失败：' + check.errors.join('；'));
+    const ops = spec.ops || [];
+    if (!ops.length) throw new Error('spec 中没有 ops');
+    const snap = JSON.stringify(state.data);
+    const riskBak = new Set(state.riskOps);
+    if (!dry) pushHistory(`执行 spec（${ops.length} 项）`);
+    const results = [];
+    try {
+      ops.forEach(o => {
+        const fn = OP_IMPL[o.op];
+        if (!fn) throw new Error('网页暂不支持 op: ' + o.op + '（请用 CLI）');
+        results.push({ op: o.op, ...fn(o) });
+        const info = (window.OP_DATA.ops || {})[o.op];
+        if (info && info.risk === 'high') state.riskOps.add(o.op);
+      });
+      dedupeHashKeys();
+      const paths = diffPaths(JSON.parse(snap), state.data);
+      if (dry) { state.data = JSON.parse(snap); state.riskOps = riskBak; }
+      renderAll();
+      return { results, paths, dry, warns: check.warns };
+    } catch (e) {
+      state.data = JSON.parse(snap); state.riskOps = riskBak;
+      if (!dry) state.history.pop();
+      renderAll();
+      throw e;
+    }
+  }
+  function renderPresets() {
+    const box = $('#presetGrid'); if (!box) return;
+    const d = window.OP_DATA || {};
+    box.innerHTML = (d.presets || []).map((p, i) => {
+      const risk = (p.ops || []).some(o => (d.ops[o.op] || {}).risk === 'high');
+      return `<button class="btn sm preset${risk ? ' risk-btn' : ''}" data-preset="${i}">${escHtml(p.label)}</button>`;
+    }).join('');
+    const c = $('#specCount'); if (c) c.textContent = `· ${(d.presets || []).length} 个预设 / ${Object.keys(d.ops || {}).length} 个 op`;
   }
 
   /* ---------------- file io ---------------- */
@@ -711,6 +1245,10 @@
       state.data = d; state.fileName = file.name;
       state.snapshot = JSON.stringify(d); state.originalText = text;
       state.selected = null; state.page = 1; state.search = ''; state.roomSel = [];
+      state.history = []; state.riskOps = new Set();
+      updateHistoryUI();
+      const er = $('#exportReport'); if (er) { er.hidden = true; er.innerHTML = ''; }
+      const dr = $('#diffReport'); if (dr) { dr.hidden = true; dr.innerHTML = ''; }
       $('#searchInput').value = '';
       $('#fileChip').textContent = file.name + ' · 已解密';
       $('#loadHint').textContent = `已载入 ${d.dwellers.dwellers.length} 位居民。修改后请点「导出修改后存档」。`;
@@ -740,6 +1278,7 @@
       a.download = state.fileName.replace(/\.sav$/i, '') + '_edited.sav';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
+      buildExportReport();
       toast('✓ 已导出 ' + a.download + '（加密回读校验通过）');
     } catch (e) { toast('导出失败：' + e.message, true); }
   }
@@ -814,6 +1353,7 @@
 
   $('#editorBody').addEventListener('change', e => {
     if (!state.selected) return;
+    pushHistory('编辑居民详情');
     const el = e.target;
     if (el.id === 'petSelect') {
       const id = el.value;
@@ -840,10 +1380,60 @@
   });
   $('#resources').addEventListener('change', e => {
     const k = e.target.dataset.res; if (!k) return;
+    pushHistory('编辑资源：' + k);
     const r = getPath(state.data, 'vault.storage.resources');
     if (r) r[k] = +e.target.value;
     toast('✓ 资源已更新');
   });
+
+  /* P2: spec executor / undo / diff panel bindings */
+  function showSpecResult(html, isErr) {
+    const el = $('#specResult'); if (!el) return;
+    el.className = 'spec-result' + (isErr ? ' err' : '');
+    el.innerHTML = html;
+  }
+  function execSpecFromInput(dry) {
+    let spec;
+    try {
+      const raw = $('#specInput').value.trim();
+      if (!raw) throw new Error('请先输入 spec JSON，或点击上方预设');
+      spec = JSON.parse(raw);
+      if (!spec || !Array.isArray(spec.ops)) throw new Error('spec 格式应为 {"ops":[...]}');
+    } catch (e) { showSpecResult('✗ ' + escHtml(e.message), true); return; }
+    const check = validateSpec(spec);
+    if (check.errors.length) { showSpecResult('✗ spec 校验失败：' + escHtml(check.errors.join('；')), true); return; }
+    try {
+      const r = runSpec(spec, dry);
+      if (!r) return;
+      const lines = r.results.map(x => `<div class="spec-line"><b>${escHtml(x.op)}</b> ${escHtml(
+        JSON.stringify(Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'op'))))}</div>`).join('');
+      const pre = dry ? '预演（未实际修改）' : `已执行 ${r.results.length} 项 op`;
+      showSpecResult(`<strong>✓ ${pre}</strong> · 改动 ${r.paths.length} 处 JSON 路径` +
+        (check.warns.length ? `<div class="spec-warn">提示：${check.warns.map(escHtml).join('；')}</div>` : '') + lines, false);
+      if (!dry) toast(`✓ 已执行 ${r.results.length} 项 op`);
+    } catch (e) { showSpecResult('✗ ' + escHtml(e.message), true); toast('执行失败：' + e.message, true); }
+  }
+  $('#btnSpecRun').addEventListener('click', () => execSpecFromInput(false));
+  $('#btnSpecDry').addEventListener('click', () => execSpecFromInput(true));
+  $('#btnSpecClear').addEventListener('click', () => {
+    $('#specInput').value = ''; showSpecResult('', false);
+  });
+  $('#presetGrid').addEventListener('click', e => {
+    const b = e.target.closest('button[data-preset]'); if (!b) return;
+    const p = (window.OP_DATA.presets || [])[+b.dataset.preset]; if (!p) return;
+    $('#specInput').value = JSON.stringify(p.ops ? { ops: p.ops } : p, null, 2);
+    showSpecResult(`已载入预设「${escHtml(p.label)}」，点「预演」查看改动或「执行 spec」应用。`, false);
+  });
+  $('#btnUndo').addEventListener('click', undoStep);
+  $('#btnDiff').addEventListener('click', () => {
+    const box = $('#diffReport');
+    if (!box) return;
+    if (!box.hidden) { box.hidden = true; box.innerHTML = ''; return; }
+    renderDiffReport();
+    if (box.hidden) toast('当前与载入时相比没有改动');
+  });
+  renderPresets();
+  updateHistoryUI();
 
   // Populate outfit / weapon selects with the game's own item list (中文 (English) (id)).
   const opts = dict => Object.keys(dict)

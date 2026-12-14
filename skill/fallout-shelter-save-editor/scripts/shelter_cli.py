@@ -183,10 +183,58 @@ def _decrypt_block(block, rks, TI):
     return out
 
 
+# --------------------------------------------------------------------------- #
+# P3: optional OpenSSL fast path. The pure-Python implementation above is the
+# default and has zero dependencies; when an `openssl` binary is available it is
+# used for CBC only (PKCS7 padding stays in Python so bytes are identical).
+# Set SHELTER_PURE_PYTHON=1 to force the reference implementation (used by tests
+# to cross-check both paths byte-for-byte).
+# --------------------------------------------------------------------------- #
+_OPENSSL = None  # None = not probed yet, False = unavailable / disabled
+
+
+def openssl_available():
+    global _OPENSSL
+    if _OPENSSL is None:
+        import shutil, subprocess
+        if os.environ.get("SHELTER_PURE_PYTHON"):
+            _OPENSSL = False
+        else:
+            exe = shutil.which("openssl")
+            _OPENSSL = False
+            if exe:
+                try:
+                    p = subprocess.run([exe, "version"], stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, timeout=5)
+                    # LibreSSL and OpenSSL 1.x/3.x all support `enc -nopad`.
+                    _OPENSSL = p.returncode == 0
+                except (OSError, subprocess.SubprocessError):
+                    _OPENSSL = False
+    return _OPENSSL
+
+
+def _openssl_cbc(data, key, iv, decrypt=False):
+    import subprocess, shutil
+    cmd = [shutil.which("openssl"), "enc", "-aes-256-cbc", "-nopad",
+           "-K", key.hex(), "-iv", iv.hex()]
+    if decrypt:
+        cmd.append("-d")
+    p = subprocess.run(cmd, input=data, stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, timeout=120)
+    if p.returncode != 0:
+        raise RuntimeError("openssl enc failed: %s" % p.stderr.decode("utf-8", "replace")[:200])
+    return p.stdout
+
+
 def aes_cbc_encrypt(data, key=KEY, iv=IV):
-    rks = _RKS if key == KEY else _expand_key(key)
     pad = 16 - (len(data) % 16)
     data = data + bytes([pad]) * pad
+    if openssl_available():
+        try:
+            return _openssl_cbc(data, key, iv)
+        except (OSError, RuntimeError, ValueError):
+            pass  # fall back to the reference implementation
+    rks = _RKS if key == KEY else _expand_key(key)
     prev, out = list(iv), bytearray()
     for off in range(0, len(data), 16):
         block = [a ^ b for a, b in zip(data[off:off + 16], prev)]
@@ -198,6 +246,16 @@ def aes_cbc_encrypt(data, key=KEY, iv=IV):
 def aes_cbc_decrypt(data, key=KEY, iv=IV):
     if len(data) % 16:
         raise ValueError("ciphertext length must be a multiple of 16")
+    if openssl_available():
+        try:
+            out = _openssl_cbc(data, key, iv, decrypt=True)
+        except (OSError, RuntimeError, ValueError):
+            out = None
+        if out is not None:
+            pad = out[-1]
+            if not 1 <= pad <= 16 or out[-pad:] != bytes([pad]) * pad:
+                raise ValueError("bad PKCS7 padding - wrong key or corrupted save")
+            return out[:-pad]
     rks = _RKS if key == KEY else _expand_key(key)
     prev, out = list(iv), bytearray()
     for off in range(0, len(data), 16):
@@ -221,14 +279,16 @@ class ShelterSave:
 
     @classmethod
     def load(cls, path):
-        raw = open(path, "rb").read()
+        with open(path, "rb") as f:
+            raw = f.read()
         ct = base64.b64decode(raw.strip())
         plain = aes_cbc_decrypt(ct).decode("utf-8")
         return cls(json.loads(plain), raw.endswith(b"\n"))
 
     @classmethod
     def from_plain(cls, path):
-        return cls(json.load(open(path, encoding="utf-8")))
+        with open(path, encoding="utf-8") as f:
+            return cls(json.load(f))
 
     def to_bytes(self):
         plain = json.dumps(self.data, ensure_ascii=False,
@@ -520,7 +580,26 @@ def op_clone_to(save, o):
             if k in o:
                 c[k] = o[k]
         a.append(c)
-    return {"added": need, "total": len(a), "template": o.get("template") or {"name": "111111"}}
+    # P0: new dwellers must also appear in a room roster; otherwise the vault
+    # population and the room assignment disagree. Capacity is 2 per cell.
+    rooms = save.data.get("vault", {}).get("rooms", [])
+    by_id = {r.get("deserializeID"): r for r in rooms}
+    cap = lambda r: 2 * room_width(r)
+    assigned, unassigned = 0, 0
+    for c in a[-need:]:
+        r = by_id.get(c.get("savedRoom"))
+        if r is None or r.get("type") == "Elevator" or len(r.get("dwellers", [])) >= cap(r):
+            r = next((x for x in rooms if x.get("type") != "Elevator"
+                      and len(x.get("dwellers", [])) < cap(x)), None)
+        if r is None:
+            c["savedRoom"] = -1
+            unassigned += 1
+        else:
+            c["savedRoom"] = r["deserializeID"]
+            r.setdefault("dwellers", []).append(c["serializeId"])
+            assigned += 1
+    return {"added": need, "total": len(a), "template": o.get("template") or {"name": "111111"},
+            "rooms_assigned": assigned, "rooms_unassigned": unassigned}
 
 
 def _next_hash(existing, base):
@@ -676,8 +755,13 @@ def op_send_to_wasteland(save, o):
         r["dwellers"] = [x for x in r.get("dwellers", []) if x not in sent]
         freed += before - len(r["dwellers"])
     w["allTimeTeamsCounter"] = w.get("allTimeTeamsCounter", 0) + len(chosen)
+    # P0: StatsWindow keeps the lifetime "dwellers sent to wasteland" counter.
+    sw = save.data.get("StatsWindow", {}).get("vaultData")
+    if isinstance(sw, dict) and "dwellersSentWasteland" in sw:
+        sw["dwellersSentWasteland"] = sw.get("dwellersSentWasteland", 0) + len(chosen)
     return {"sent": len(chosen), "teams": len(teams), "rooms_freed": freed,
-            "ids": sorted(sent), "state": w.get("state")}
+            "ids": sorted(sent), "state": w.get("state"),
+            "stats_synced": isinstance(sw, dict) and "dwellersSentWasteland" in sw}
 
 
 def _quick_one(save, action, opts=None):
@@ -688,22 +772,31 @@ def _quick_one(save, action, opts=None):
         v["rocks"] = []
         return {"removed_rocks": n}
     if action == "unlock_rooms":
+        # P0: union instead of overwrite; never discard in-progress objective progress.
         u = save.data.setdefault("unlockableMgr", {})
-        u["objectivesInProgress"] = []
-        u["completed"] = []
-        u["claimed"] = list(ROOM_UNLOCKS)
-        return {"claimed": len(u["claimed"])}
+        cur = list(u.get("claimed") or [])
+        u["claimed"] = cur + [x for x in ROOM_UNLOCKS if x not in cur]
+        return {"claimed": len(u["claimed"]), "added": len(u["claimed"]) - len(cur),
+                "objectives_preserved": len(u.get("objectivesInProgress") or [])}
     if action == "unlock_recipes":
+        # P0: keep save-specific recipe IDs, only add missing ones.
         sw = save.data.setdefault("survivalW", {})
-        sw["recipes"] = list(ALL_RECIPES)
-        return {"recipes": len(sw["recipes"])}
+        cur = list(sw.get("recipes") or [])
+        have = set(cur)
+        sw["recipes"] = cur + [x for x in ALL_RECIPES if x not in have]
+        return {"recipes": len(sw["recipes"]), "added": len(sw["recipes"]) - len(cur)}
     if action == "max_stats":
-        n = 0
+        # P0: clear training exp when the base value is maxed, but keep `mod`
+        # (equipment / pet bonus) intact so the displayed total stays correct.
+        n, exp_cleared = 0, 0
         for c in save.characters():
             for st in (c.get("stats") or {}).get("stats", []):
                 st["value"] = 10
+                if st.get("exp"):
+                    st["exp"] = 0
+                    exp_cleared += 1
                 n += 1
-        return {"stats_maxed": n}
+        return {"stats_maxed": n, "training_exp_cleared": exp_cleared, "mod_preserved": True}
     if action == "max_happiness":
         for c in save.characters():
             c.setdefault("happiness", {})["happinessValue"] = 100
@@ -932,6 +1025,334 @@ def op_room_layout(save, o):
     return out
 
 
+# --------------------------------------------------------------------------- #
+# P1 ops: resources, inventory, room state, wasteland, objectives, stats,
+#         time and extended dweller fields.
+# --------------------------------------------------------------------------- #
+RESOURCE_MAX = 999999
+
+
+def _assign_dweller_to_room(save, c):
+    """P1 helper: give a dweller a legal room assignment (2 dwellers per cell)."""
+    rooms = save.data.get("vault", {}).get("rooms", [])
+    by_id = {r.get("deserializeID"): r for r in rooms}
+    cap = lambda r: 2 * room_width(r)
+    r = by_id.get(c.get("savedRoom"))
+    if r is None or r.get("type") == "Elevator" or len(r.get("dwellers", [])) >= cap(r):
+        r = next((x for x in rooms if x.get("type") != "Elevator"
+                  and len(x.get("dwellers", [])) < cap(x)), None)
+    if r is None:
+        c["savedRoom"] = -1
+        return None
+    c["savedRoom"] = r["deserializeID"]
+    r.setdefault("dwellers", []).append(c["serializeId"])
+    return r["deserializeID"]
+
+
+def op_resources(save, o):
+    """Edit ``vault.storage.resources`` and optional vault counters.
+
+    {"op":"resources","max":true}                       all resources -> 999999
+    {"op":"resources","set":{"Nuka":12345}}            set specific values
+    {"op":"resources","extras":{"LunchBoxesCount":99}} top-level vault counters
+    """
+    st = save.data.setdefault("vault", {}).setdefault("storage", {})
+    res = st.setdefault("resources", {})
+    changed = {}
+    if o.get("max"):
+        val = o.get("max_value", RESOURCE_MAX)
+        for k in list(res):
+            if res[k] != val:
+                res[k] = val
+                changed[k] = val
+    for k, v in (o.get("set") or {}).items():
+        if res.get(k) != v:
+            res[k] = v
+            changed[k] = v
+    extras = {}
+    vault = save.data.setdefault("vault", {})
+    for k, v in (o.get("extras") or {}).items():
+        if vault.get(k) != v:
+            vault[k] = v
+            extras[k] = v
+    return {"changed": len(changed), "values": changed, "extras": extras}
+
+
+def op_inventory(save, o):
+    """Add / remove / tweak items in ``vault.inventory.items``.
+
+    add:   [{"id":"...","type":"Weapon"}, ...] or plain id strings (+ top-level type)
+    add_pet_catalog: true   add every one of the 130 known pets with legal extraData
+    remove: ["id", ...] or {"ids":[...], "type":"Junk"}
+    clear:  true            empty the inventory
+    bonus_value: number     set extraData.bonusValue on all Pet items
+    """
+    items = _items(save)
+    key = lambda i: (i.get("id"), i.get("type"))
+    have = {key(i) for i in items}
+    added, removed, tweaked = 0, 0, 0
+    if o.get("clear"):
+        removed = len(items)
+        items[:] = []
+        have.clear()
+    specs = []
+    for x in (o.get("add") or []):
+        specs.append({"id": x, "type": o.get("type", "Weapon")} if isinstance(x, str) else x)
+    ids = o.get("ids")
+    if ids:
+        specs += [{"id": x, "type": o.get("type", "Weapon")} for x in ids]
+    if o.get("add_pet_catalog"):
+        for p in PET_CATALOG:
+            specs.append({"id": p["id"], "type": "Pet", "extraData": {
+                "uniqueName": p["baseName"], "bonus": p["bonus"],
+                "bonusValue": p["bonusMin"]}})
+    for sp in specs:
+        iid, itype = sp.get("id"), sp.get("type", "Weapon")
+        if not iid or (iid, itype) in have:
+            continue
+        item = {"id": iid, "type": itype, "hasBeenAssigned": False,
+                "hasRandonWeaponBeenAssigned": False}
+        if sp.get("extraData"):
+            item["extraData"] = copy.deepcopy(sp["extraData"])
+        items.append(item)
+        have.add((iid, itype))
+        added += 1
+    rm = o.get("remove")
+    if rm:
+        if isinstance(rm, dict):
+            rids, rtype = set(rm.get("ids") or []), rm.get("type")
+            before = len(items)
+            items[:] = [i for i in items if (i.get("id") not in rids
+                        and (rtype is None or i.get("type") != rtype))]
+            removed += before - len(items)
+        else:
+            rids = set(rm)
+            before = len(items)
+            items[:] = [i for i in items if i.get("id") not in rids]
+            removed += before - len(items)
+    if "bonus_value" in o:
+        for i in items:
+            if i.get("type") == "Pet":
+                i.setdefault("extraData", {})["bonusValue"] = o["bonus_value"]
+                tweaked += 1
+    return {"added": added, "removed_items": removed, "bonus_tweaked": tweaked,
+            "total": len(items)}
+
+
+def _items(save):
+    return save.data.setdefault("vault", {}).setdefault("inventory", {}).setdefault("items", [])
+
+
+def op_rooms(save, o):
+    """Room state (not layout): power, damage, rush, emergency flags.
+
+    {"op":"rooms","power":true,"repair":true,"clear_rush":true,"idle":true}
+    """
+    rooms = save.data.get("vault", {}).get("rooms", [])
+    c = {"power": 0, "repair": 0, "clear_rush": 0, "idle": 0, "emergency_done": 0}
+    for r in rooms:
+        if o.get("power") and r.get("power") is not True:
+            r["power"] = True; c["power"] += 1
+        if o.get("repair"):
+            rh = r.get("roomHealth")
+            if isinstance(rh, dict) and rh.get("damageValue"):
+                rh["damageValue"] = 0; c["repair"] += 1
+            if r.get("broken"):
+                r["broken"] = False; c["repair"] += 1
+        if o.get("clear_rush") and r.get("rushTask") not in (None, -1):
+            r["rushTask"] = -1; c["clear_rush"] += 1
+        if o.get("idle") and r.get("currentStateName") != "Idle":
+            r["currentStateName"] = "Idle"; r["currentState"] = {}; c["idle"] += 1
+        if o.get("emergency_done") and r.get("emergencyDone") is not True:
+            r["emergencyDone"] = True; c["emergency_done"] += 1
+    return {"rooms": len(rooms), **c}
+
+
+def op_wasteland(save, o):
+    """Recall exploration teams or edit team fields.
+
+    {"op":"wasteland","recall":true}               recall every exploration team
+    {"op":"wasteland","recall_ids":[1,2]}          recall by dweller serializeId
+    {"op":"wasteland","set_field":{"elapsedTimeAliveExploring":9999}}
+    """
+    w = save.data.setdefault("vault", {}).setdefault("wasteland", {})
+    teams = w.setdefault("teams", [])
+    rids = set(o.get("recall_ids") or [])
+    recall_all = bool(o.get("recall") or o.get("recall_all"))
+    keep, recalled_ids = [], []
+    for t in teams:
+        ids = t.get("dwellers") or []
+        if recall_all or any(i in rids for i in ids):
+            recalled_ids += ids
+        else:
+            keep.append(t)
+    w["teams"] = keep
+    by_id = {c.get("serializeId"): c for c in save.dwellers()}
+    assigned, unassigned = 0, 0
+    for sid in recalled_ids:
+        c = by_id.get(sid)
+        if not c:
+            continue
+        c["WillGoToWasteland"] = False
+        c["savedRoom"] = -1
+        if _assign_dweller_to_room(save, c) is None:
+            unassigned += 1
+        else:
+            assigned += 1
+    edited = 0
+    for k, v in (o.get("set_field") or {}).items():
+        for t in keep:
+            t[k] = copy.deepcopy(v)
+            edited += 1
+    sw = save.data.get("StatsWindow", {}).get("vaultData")
+    return {"recalled": len(recalled_ids), "teams_left": len(keep),
+            "rooms_assigned": assigned, "rooms_unassigned": unassigned,
+            "field_edits": edited,
+            "stats_dwellersSentWasteland": sw.get("dwellersSentWasteland") if isinstance(sw, dict) else None}
+
+
+def op_objectives(save, o):
+    """Complete daily objectives and vault achievements without losing progress.
+
+    {"op":"objectives","complete":true}
+    {"op":"objectives","nuka_quantum":99}
+    """
+    n = {"slots": 0, "requirements": 0, "achievements": 0}
+    om = save.data.get("objectiveMgr") or {}
+    if o.get("complete"):
+        for slot in om.get("slotArray") or []:
+            obj = slot.get("objective") or {}
+            if obj.get("completed") is not True:
+                obj["completed"] = True
+                n["slots"] += 1
+            for req in obj.get("requirements") or []:
+                if req.get("satisfied") is not True:
+                    req["satisfied"] = True
+                    n["requirements"] += 1
+        ach = (save.data.get("vault") or {}).get("Achievements") or {}
+        for obj in ach.get("objectivesInProgress") or []:
+            if obj.get("completed") is not True:
+                obj["completed"] = True
+                n["achievements"] += 1
+            for req in obj.get("requirements") or []:
+                if req.get("satisfied") is not True:
+                    req["satisfied"] = True
+                    n["requirements"] += 1
+    if "nuka_quantum" in o:
+        om["nukaQuantumIncrement"] = o["nuka_quantum"]
+        n["nuka_quantum"] = o["nuka_quantum"]
+    return n
+
+
+def op_stats_window(save, o):
+    """Edit ``StatsWindow.vaultData`` (lifetime stats) or sync derivable fields.
+
+    {"op":"stats_window","set":{"lunchBoxesOpened":999}}
+    {"op":"stats_window","sync":true}
+    """
+    sw = save.data.setdefault("StatsWindow", {}).setdefault("vaultData", {})
+    changed = {}
+    if o.get("sync"):
+        derived = {
+            "totalLifetimeDwellers": max(sw.get("totalLifetimeDwellers", 0), len(save.dwellers())),
+            "highestDwellerCount": max(sw.get("highestDwellerCount", 0), len(save.dwellers())),
+            "dwellersSentWasteland": max(sw.get("dwellersSentWasteland", 0),
+                                         len((save.data.get("vault", {}).get("wasteland") or {}).get("teams") or [])),
+        }
+        for k, v in derived.items():
+            if sw.get(k) != v:
+                sw[k] = v
+                changed[k] = v
+    for k, v in (o.get("set") or {}).items():
+        if sw.get(k) != v:
+            sw[k] = v
+            changed[k] = v
+    return {"changed": len(changed), "values": changed}
+
+
+def op_time(save, o):
+    """High-risk time helpers: expire scheduled tasks / advance game clock.
+
+    {"op":"time","complete_tasks":true}   make every task due immediately
+    {"op":"time","advance":3600}          push gameTime / time forward
+    """
+    n = {"tasks_completed": 0, "advanced": 0}
+    tm = save.data.setdefault("taskMgr", {})
+    tasks = tm.setdefault("tasks", [])
+    if o.get("complete_tasks"):
+        for t in tasks:
+            if t.get("endTime") != t.get("startTime"):
+                t["endTime"] = t.get("startTime", 0)
+                n["tasks_completed"] += 1
+    sec = o.get("advance")
+    if sec:
+        t = save.data.setdefault("timeMgr", {})
+        for k in ("gameTime", "time"):
+            if k in t:
+                t[k] += sec
+        n["advanced"] = sec
+    n["risk"] = "high"
+    return n
+
+
+def op_dweller_extra(save, o):
+    """Extended dweller fields: appearance, rarity, relations, status bits.
+
+    {"op":"dweller_extra","rarity":"Legendary"}
+    {"op":"dweller_extra","clear_relations":true}
+    {"op":"dweller_extra","fields":{"health.maxHealth":999}}
+    {"op":"dweller_extra","random_appearance":true,"seed":42}
+    """
+    rng = random.Random(o.get("seed"))
+    chars = [c for c in save.characters() if matches(c, o.get("where"), o.get("exclude"))]
+    n = {"dwellers": len(chars), "fields": 0, "relations_cleared": 0, "appearance": 0}
+    for c in chars:
+        if "rarity" in o and c.get("rarity") != o["rarity"]:
+            c["rarity"] = o["rarity"]
+            n["fields"] += 1
+        for path, val in (o.get("fields") or {}).items():
+            old = get_path(c, path)
+            if old != val:
+                set_path(c, path, copy.deepcopy(val))
+                n["fields"] += 1
+        if o.get("clear_relations"):
+            c["relations"] = {"relations": [], "partner": -1, "lastPartner": -1,
+                              "ascendants": [-1] * 6}
+            n["relations_cleared"] += 1
+        if o.get("random_appearance"):
+            c["skinColor"] = rng.randrange(4278190080, 4294967295)
+            c["hairColor"] = rng.randrange(4278190080, 4294967295)
+            c["hair"] = str(rng.randrange(1, 30))
+            n["appearance"] += 1
+    return n
+
+
+def diff_paths(a, b, limit=3000):
+    """Return changed JSON paths between two save trees (for dry-run reports)."""
+    out = []
+    def walk(x, y, p):
+        if len(out) >= limit:
+            return
+        if type(x) is not type(y):
+            out.append(p); return
+        if isinstance(x, dict):
+            for k in set(x) | set(y):
+                q = p + "/" + str(k)
+                if k not in x or k not in y:
+                    out.append(q)
+                else:
+                    walk(x[k], y[k], q)
+        elif isinstance(x, list):
+            if len(x) != len(y):
+                out.append("%s[length %d->%d]" % (p, len(x), len(y)))
+            for i in range(min(len(x), len(y))):
+                walk(x[i], y[i], p + "/%d" % i)
+        elif x != y:
+            out.append(p)
+    walk(a, b, "")
+    return out
+
+
 OPS = {
     "set": op_set,
     "set_many": op_set_many,
@@ -946,12 +1367,24 @@ OPS = {
     "pets_from": op_pets_from,
     "send_to_wasteland": op_send_to_wasteland,
     "room_layout": op_room_layout,
+    "resources": op_resources,
+    "inventory": op_inventory,
+    "rooms": op_rooms,
+    "wasteland": op_wasteland,
+    "objectives": op_objectives,
+    "stats_window": op_stats_window,
+    "time": op_time,
+    "dweller_extra": op_dweller_extra,
     "quick": op_quick,
 }
 
 
 def dedupe_hashkeys(save):
-    """Angular $$hashKey fields must be unique; cloning/copying can duplicate them."""
+    """Angular $$hashKey fields must be unique; cloning/copying can duplicate them.
+
+    P0: walk the ENTIRE save tree (inventory, rooms, tasks, ...) rather than
+    only the dweller objects, so duplicated ids anywhere get fixed.
+    """
     seen, changed = set(), 0
 
     def fix(o, prefix):
@@ -965,13 +1398,12 @@ def dedupe_hashkeys(save):
                     else:
                         seen.add(v)
                 else:
-                    fix(v, prefix)
+                    fix(v, prefix + "_" + str(k))
         elif isinstance(o, list):
             for i, v in enumerate(o):
                 fix(v, "%s_%d" % (prefix, i))
 
-    for c in save.characters():
-        fix(c, "object:%s" % c.get("serializeId"))
+    fix(save.data, "root")
     return changed
 
 
@@ -992,6 +1424,22 @@ def verify_write(path, save):
     """Re-read the written file and compare plaintext."""
     reloaded = ShelterSave.load(path)
     return strip_hash(reloaded.data) == strip_hash(save.data)
+
+
+def backup_save(path, keep=5):
+    """P0: `.bak` always holds the state immediately before this write (so it
+    can be used to roll back one step), plus timestamped snapshots for history.
+    """
+    import shutil, glob, datetime
+    bak = path + ".bak"
+    shutil.copy2(path, bak)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    snap = "%s.%s.bak" % (path, stamp)
+    shutil.copy2(path, snap)
+    old = sorted(glob.glob(path + ".*.bak"))
+    for p in old[:-keep]:
+        os.remove(p)
+    return bak, snap
 
 
 # --------------------------------------------------------------------------- #
@@ -1037,10 +1485,63 @@ def cmd_encrypt(args):
     return 0
 
 
+def load_opspec():
+    """P2: single source of truth shared with the web UI (assets/opdata.json)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, "..", "assets", "opdata.json"),
+                 os.path.join(here, "..", "..", "..", "assets", "opdata.json"),
+                 os.path.join(here, "opdata.json")):
+        # `here/../assets/opdata.json` covers both the repo layout
+        # (scripts/../assets) and the standalone skill bundle
+        # (skill/scripts/../assets).
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+    return None
+
+
+def check_spec(spec, opspec):
+    """Validate op names / params against the shared dictionary.
+
+    Returns ``(errors, warnings)``. ``errors`` are structural mistakes (unknown
+    op, unknown parameter) and are what ``--strict`` rejects; ``warnings`` are
+    advisory (e.g. a high-risk op) and never block execution.
+    """
+    errors, warn, ops = [], [], opspec.get("ops", {})
+    for o in spec.get("ops", []):
+        name = o.get("op")
+        if name not in ops:
+            errors.append("未知 op: %r" % name)
+            continue
+        info = ops[name]
+        allowed = set(info.get("params", [])) | {"op"}
+        unknown = [k for k in o if k not in allowed]
+        if unknown:
+            errors.append("%s 未识别参数 %s（可用 %s）" % (name, unknown, sorted(allowed)))
+        if info.get("risk") == "high":
+            warn.append("高风险 op: %s（%s）" % (name, info.get("label", name)))
+    return errors, warn
+
+
 def cmd_apply(args):
-    spec = json.load(open(args.spec, encoding="utf-8")) if args.spec else json.loads(args.spec_json)
+    if args.spec:
+        with open(args.spec, encoding="utf-8") as f:
+            spec = json.load(f)
+    else:
+        spec = json.loads(args.spec_json)
+    opspec = load_opspec()
+    if opspec:
+        errors, warns = check_spec(spec, opspec)
+        for w in errors:
+            print("  x " + w)
+        for w in warns:
+            print("  ! " + w)
+        if errors and args.strict:
+            print("Strict mode: spec validation failed (%d errors)" % len(errors))
+            return 2
     save = ShelterSave.load(args.file)
     before = save.summary()
+    before_data = copy.deepcopy(save.data) if args.dry_run else None
     results = apply_spec(save, spec)
     for r in results:
         print("  %-18s %s" % (r["op"], json.dumps({k: v for k, v in r.items() if k != "op"},
@@ -1048,13 +1549,13 @@ def cmd_apply(args):
     if args.dry_run:
         print("Dry run - not written. Summary after changes:")
         print(json.dumps(save.summary(), ensure_ascii=False, indent=2))
+        paths = diff_paths(before_data, save.data)
+        print("Changed JSON paths: %d (showing up to 25)" % len(paths))
+        for p in paths[:25]:
+            print("  " + p)
         return 0
     if not args.no_backup:
-        bak = args.file + ".bak"
-        if not os.path.exists(bak):
-            import shutil
-            shutil.copy2(args.file, bak)
-            print("Backup -> %s" % bak)
+        print("Backup -> %s | snapshot: %s" % backup_save(args.file))
     save.write(args.file)
     ok = verify_write(args.file, save)
     print("Written -> %s | read-back verify: %s" % (args.file, "OK" if ok else "FAILED"))
@@ -1089,6 +1590,7 @@ def main(argv=None):
     q.add_argument("--spec-json", help="inline spec JSON")
     q.add_argument("--dry-run", action="store_true")
     q.add_argument("--no-backup", action="store_true")
+    q.add_argument("--strict", action="store_true", help="fail on spec validation warnings")
     q.set_defaults(fn=cmd_apply)
 
     q = sub.add_parser("verify", help="decrypt and print summary")

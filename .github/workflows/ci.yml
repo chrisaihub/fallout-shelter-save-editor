@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.9', '3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Syntax, tests and asset integrity
+        run: bash scripts/build.sh --check
+      - name: Verify CLI round-trip on a synthetic save
+        run: |
+          python3 - <<'PY'
+          import sys, tempfile
+          sys.path.insert(0, 'tests')
+          from test_cli import make_save, write_sav
+          sys.path.insert(0, 'scripts')
+          import shelter_cli as sc
+          p = tempfile.mktemp(suffix='.sav')
+          write_sav(p, make_save())
+          s = sc.ShelterSave.load(p)
+          assert len(s.dwellers()) == 2
+          s.write(p)
+          assert sc.verify_write(p, s)
+          print('CLI round-trip OK on Python', sys.version.split()[0])
+          PY

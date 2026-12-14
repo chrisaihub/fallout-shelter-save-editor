@@ -1,0 +1,7 @@
+{
+  "ops": [
+    {"op": "inventory", "add_pet_catalog": true},
+    {"op": "inventory", "add": [{"id": "GatlingLaser_Vengeance", "type": "Weapon"}, {"id": "PowerArmor_MkVI", "type": "Outfit"}]},
+    {"op": "inventory", "bonus_value": 99}
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "ops": [
+    {"op": "stats_window", "set": {"lunchBoxesOpened": 999, "dwellersRevived": 0}, "sync": true}
+  ]
+}

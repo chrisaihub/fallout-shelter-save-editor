@@ -39,6 +39,14 @@ python3 scripts/shelter_cli.py inspect <存档路径> --json
 | `random_gender` | 随机挑选 N 人设为男性、M 人设为女性，其余不变 | `male`, `female`, 可选 `seed` |
 | `send_to_wasteland` | 选 N 名居民前往废土：创建探索队伍、设 `WillGoToWasteland`、移出房间 | `count`, 可选 `seed` / `order` |
 | `room_layout` | 房间升级 / 查看 / 交换 / 移动位置（带网格校验） | `upgrade`、`merge`、`level`、`inspect`、`swap:[id1,id2]`、`move:{id,row,col}` |
+| `resources` | 一键拉满或精确设置 `vault.storage.resources`、午餐盒等计数 | `max`、`max_value`、`set`、`extras` |
+| `inventory` | 增删库存、批量发全部 130 种宠物、改宠物加成值 | `add`、`ids`、`type`、`add_pet_catalog`、`remove`、`clear`、`bonus_value` |
+| `rooms` | 房间状态：供电、修损坏、清加速、清紧急标记 | `power`、`repair`、`clear_rush`、`idle`、`emergency_done` |
+| `wasteland` | 召回探索队伍并给居民重新分派房间、改队伍字段 | `recall` / `recall_all`、`recall_ids`、`set_field` |
+| `objectives` | 完成日常目标与成就需求 | `complete`、`nuka_quantum` |
+| `stats_window` | 编辑终身统计 / 同步可推导统计 | `set`、`sync` |
+| `time` | **高风险**：任务立即到期、推进游戏时钟 | `complete_tasks`、`advance` |
+| `dweller_extra` | 稀有度、随机外观、清空家谱、任意字段 | `rarity`、`random_appearance`、`clear_relations`、`fields`、`where` / `exclude`、`seed` |
 | `quick` | 执行避难所级快捷功能（12 项，含恢复巧手先生/咔嚓血量、房间升满级） | `all:true` 或 `actions` 列表 / `action` 单项，可选 `value`（`heal_mr_handy` 目标血量，默认 5000） |
 | `raw` | 改动存档 JSON 任意路径（非居民字段） | `path`, `value` |
 
@@ -53,11 +61,13 @@ python3 scripts/shelter_cli.py inspect <存档路径> --json
 ### 3. 预演，再写入
 
 ```bash
-python3 scripts/shelter_cli.py apply <存档> --spec /tmp/spec.json --dry-run
+python3 scripts/shelter_cli.py apply <存档> --spec /tmp/spec.json --dry-run --strict
 python3 scripts/shelter_cli.py apply <存档> --spec /tmp/spec.json
 ```
 
-`apply` 默认在首次写入前自动生成 `<存档>.bak` 备份，写入后用独立解密流程回读比对明文（忽略 `$$hashKey`），打印 `read-back verify: OK` 才算完成。若验证失败，用备份恢复并排查。
+`--strict` 按 `assets/opdata.json` 的共享 op 字典校验：未知 op / 未识别参数会直接失败（`x` 前缀），高风险 op 只提示（`!` 前缀）不阻断。`--dry-run` 会打印 `Changed JSON paths: N` 和前 25 条变化路径，可先看清楚影响范围。
+
+`apply` 每次写入前刷新 `<存档>.bak`（可回滚一步）并保留最近 5 份时间戳快照，写入后用独立解密流程回读比对明文（忽略 `$$hashKey`），打印 `read-back verify: OK` 才算完成。若验证失败，用备份恢复并排查。
 
 ### 4. 报告
 
@@ -135,10 +145,12 @@ assert verify_write("<存档>", save)
 - **全男性时清掉怀孕状态**：`pregnant`/`babyReady` 对男性无意义；用户未明确要求怀孕时，设为 false。
 - **宠物字段是 `equippedPet`**（注意与 `equipedOutfit` / `equipedWeapon` 的拼写不同）。它不是必填字段，很多居民没有；统一宠物时用 `pets_from` 或 `copy_fields` 带 `equippedPet`，会整份复制 `id` + `extraData`（`uniqueName`/`bonus`/`bonusValue`）。存档没有独立的全局宠物注册表，`survivalW.pets` 是生存模式数据，与居民装备无关。
 - **不要动 `uniqueData`**：它是传说角色外观模板 ID，改性别时也只改 `gender`。批量"全部字段与某人一致"会复制它，属预期行为，但需向用户说明可能有重复传说角色 ID。
-- **备份与还原**：默认自动备份 `.bak`；`--no-backup` 可关闭。还原直接复制备份覆盖即可。
+- **备份与还原**：默认自动备份 `.bak`（每次写入刷新）；`--no-backup` 可关闭。还原直接复制备份覆盖即可。
+- **加解密快路径**：有 `openssl` 时 CLI 自动使用它做 CBC，输出与纯 Python 实现逐字节一致；`SHELTER_PURE_PYTHON=1` 强制纯 Python 参考实现（排查加解密差异时用）。
 - **加解密格式**：AES-256-CBC + PKCS7 + base64，key 为 8 个大端 32-bit words，IV 为 ASCII `tu89geji340t89u2`。详见 `references/save-format.md`。
 
 ## 资源
 
 - `scripts/shelter_cli.py` — 零依赖核心库 + CLI（inspect / decrypt / encrypt / apply / verify），可 import。
+- `assets/opdata.json` — 22 个 op 的名称、中文标签、风险等级、合法参数与 12 个预设；`--strict` 校验与网页 spec 执行器共用它。
 - `references/save-format.md` — 存档结构、字段字典、加解密参数、op 实现细节与陷阱。

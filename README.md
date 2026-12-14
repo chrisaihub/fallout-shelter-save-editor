@@ -33,7 +33,8 @@
 - **全中英对照字典**（`assets/i18n.js`）：343 件服装/武器、44 个宠物品种、62 个传说宠物专属名、20 种宠物加成全部译成中文，统一以 `中文 (English)` 显示，括号内保留英文原名与 ID；下拉按中文排序，名册支持中文搜索（含译名与加成名）
 - **12 项快捷功能**（移植自原版编辑器 + 本项目新增）：移除岩石、解锁全部房间、解锁全部配方、全部居民属性拉满、全部居民幸福度拉满、治疗全部居民、**恢复巧手先生 / 咔嚓生命值至 5000**（含复活，作用于 `dwellers.actors` 中 `characterType=2` 的机器人，不影响宠物 actor）、清除所有房间紧急状态、接受所有等待中的居民、解锁全部主题、**解锁 / 点亮全部图鉴**（生存指南 6 类共 621 项）、**一键房间升满级**（41 间可升级房间的 `level` → 3，电梯 / 大门 / 废土入口保持不动）；支持一键执行全部
 - **房间布局可视化**：25 行网格图展示全部 92 间房间（中文名、等级、宽度、按类型配色），点两个房间即可交换位置，或选中一个房间后点空白格把它移过去，自动做重叠 / 电梯井 / 越界校验并回滚非法改动；`savedRoom` 按房间 ID 引用，移动不会打乱居民分配
-- 中文资源面板（自动列出存档中的全部资源）；导出前自动做加密回读校验
+- 中文资源面板（自动列出存档中的全部资源）
+- **spec 执行器（与 CLI 共用同一套语义）**：12 个预设一键填入 spec，也可粘贴任意 spec JSON；支持「预演（只显示改动）」「执行 spec」，执行前自动记录快照，支持 20 步逐步撤销、改动清单（列出变化的 JSON 路径与高风险操作）、导出前校验报告；导出本身还会做加密回读校验
 - 装备与武器下拉使用游戏原名表（163 服装 + 181 武器），全部带 `中文 (English) (ID)` 对照；宠物加成如 `经验加成 (XPBoost)`
 
 也可以本地起一个静态服务器：
@@ -52,12 +53,14 @@ python3 scripts/shelter_cli.py inspect Vault1.sav
 python3 scripts/shelter_cli.py inspect Vault1.sav --json
 python3 scripts/shelter_cli.py decrypt Vault1.sav -o plain.json
 python3 scripts/shelter_cli.py encrypt plain.json -o Vault1.sav
-python3 scripts/shelter_cli.py apply   Vault1.sav --spec spec.json --dry-run
+python3 scripts/shelter_cli.py apply   Vault1.sav --spec spec.json --dry-run --strict
 python3 scripts/shelter_cli.py apply   Vault1.sav --spec spec.json
 python3 scripts/shelter_cli.py verify  Vault1.sav
 ```
 
-`apply` 首次写入自动生成 `Vault1.sav.bak`，写完后独立解密回读比对明文，打印 `read-back verify: OK`。
+默认零依赖；若系统有 `openssl`，自动走 CBC 快路径（658 KB 存档约 0.06 s，纯 Python 约 2.7 s，输出逐字节一致）。用 `SHELTER_PURE_PYTHON=1` 可强制纯 Python 参考实现。
+
+`apply` 每次写入前刷新 `Vault1.sav.bak`（可回滚一步）并保留最近 5 份时间戳快照，写完后独立解密回读比对明文，打印 `read-back verify: OK`。`--dry-run` 会额外打印 `Changed JSON paths: N` 及前 25 条变化路径；`--strict` 只拒绝未知 op / 未识别参数，高风险 op 仅提示不阻断。op 名称、中文标签、风险等级与参数统一定义在 `assets/opdata.json`（网页用的 `assets/opdata.js` 由构建脚本生成）。
 
 **编辑用 JSON spec**（完整说明见 `skill/fallout-shelter-save-editor/references/save-format.md`）：
 
@@ -71,7 +74,22 @@ python3 scripts/shelter_cli.py verify  Vault1.sav
 ]}
 ```
 
-可用 op：`set`、`set_many`、`starred_names`、`random_names`、`equipment_from`、`pets_from`、`copy_fields`、`grow_children`、`clone_to`、`raw`、`random_gender`、`send_to_wasteland`、`room_layout`、`quick`。可直接 `from shelter_cli import ShelterSave, apply_spec` 作为库使用。
+可用 op：`set`、`set_many`、`starred_names`、`random_names`、`equipment_from`、`pets_from`、`copy_fields`、`grow_children`、`clone_to`、`raw`、`random_gender`、`send_to_wasteland`、`room_layout`、`resources`、`inventory`、`rooms`、`wasteland`、`objectives`、`stats_window`、`time`、`dweller_extra`、`quick`。可直接 `from shelter_cli import ShelterSave, apply_spec` 作为库使用。
+
+**P1 新增的存档级 op**（每个都有 `examples/p1_*.json`）：
+
+| op | 作用 | 关键参数 |
+|---|---|---|
+| `resources` | 一键拉满 / 精确设置 `vault.storage.resources`，可改午餐盒等顶层计数 | `max`、`max_value`、`set`、`extras` |
+| `inventory` | 增删库存物品、批量发全部宠物目录、改宠物加成值 | `add`、`ids`、`type`、`add_pet_catalog`、`remove`、`clear`、`bonus_value` |
+| `rooms` | 房间**状态**：供电、修复损坏、清加速、清紧急标记 | `power`、`repair`、`clear_rush`、`idle`、`emergency_done` |
+| `wasteland` | 召回废土队伍（并给居民重新分派房间）、改队伍字段 | `recall` / `recall_all`、`recall_ids`、`set_field` |
+| `objectives` | 完成日常目标与成就需求（不清空进度） | `complete`、`nuka_quantum` |
+| `stats_window` | 编辑终身统计，或从存档实际状态同步可推导项 | `set`、`sync` |
+| `time` | **高风险**：让定时任务立即到期、推进游戏时钟 | `complete_tasks`、`advance` |
+| `dweller_extra` | 稀有度、外观随机、清空家谱、任意字段 | `rarity`、`random_appearance`、`clear_relations`、`fields`、`where` / `exclude`、`seed` |
+
+`--dry-run` 现在会打印**改动 JSON 路径数与前 25 条路径**，方便预演核对。
 
 `pets_from` 除 `reference` 外还支持 `pet_id` / `pet_name`（按 ID 或宠物名从存档库存、已装备宠物、内置目录依次查找，例如 `{"op":"pets_from","pet_name":"CX404"}`）；`send_to_wasteland` 用 `count` 指定人数，会创建合法的废土探索队伍并同步房间分配。
 
@@ -134,14 +152,31 @@ assets/
   items.js                  163 服装 + 181 武器 ID → 英文显示名
   i18n.js                   中英对照字典：343 装备译名、44 品种、62 专属名、20 加成、类型/稀有度
   gamedata.js               完整配方表 (311)、房间解锁表 (20)、宠物目录 (130)、图鉴 code 表 (621)
+  opdata.json / opdata.js   共享 op 字典（22 个 op、中文标签、风险等级、12 个预设）
   sjcl.js                   原项目打包的 sjcl（加解密）
 scripts/shelter_cli.py     零依赖核心库 + CLI
+scripts/build.sh           生成字典 / 语法检查 / 测试 / 资源完整性 / 版本化打包
+tests/test_cli.py          28 个自包含单测（合成存档，无需真实 .sav）
+.github/workflows/ci.yml   Python 3.9/3.11/3.13 + Node 语法检查的 CI
 skill/fallout-shelter-save-editor/
   SKILL.md                  WorkBuddy Skill 定义
   scripts/shelter_cli.py   Skill 自带的 CLI 副本
   references/save-format.md 存档格式与字段字典
 examples/                  可直接使用的 spec 示例
+VERSION / CHANGELOG.md / NOTICE   版本、变更历史与第三方署名
 ```
+
+## 开发与验证
+
+```bash
+python3 -m unittest discover -s tests -v   # 28 个测试
+bash scripts/build.sh --check              # CI 用的完整校验（不打包）
+bash scripts/build.sh                      # 另生成 dist/fallout-shelter-save-editor-v1.1.0.zip
+```
+
+测试自造合成存档，覆盖 NIST AES-256-CBC 向量、纯 Python 与 OpenSSL 逐字节一致、22 个 op 的语义、字典/CLI/网页三方一致、以及全部 `examples/*.json` 在 `--strict --dry-run` 下可执行；CI 在 Python 3.9 / 3.11 / 3.13 上跑同一套检查。
+
+`assets/opdata.json` 是唯一数据源：改 op 请同时更新它，再跑 `bash scripts/build.sh` 重新生成 `assets/opdata.js`。
 
 ## 致谢与许可
 

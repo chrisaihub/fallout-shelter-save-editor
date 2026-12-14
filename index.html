@@ -48,6 +48,7 @@
         <button class="btn ghost" id="btnReset" disabled>还原</button>
       </div>
       <p class="hint" id="loadHint">载入后可编辑；修改不会写回原文件，需自行导出。</p>
+      <div class="export-report" id="exportReport" hidden></div>
     </section>
 
     <section class="card">
@@ -220,6 +221,27 @@
       <div class="room-grid-wrap"><svg id="roomGrid" role="img" aria-label="避难所房间布局网格"></svg></div>
       <div class="room-legend" id="roomLegend"></div>
     </section>
+
+    <section class="card ops-card">
+      <div class="card-title row">
+        <span><span class="idx">09</span> 存档级操作 / spec 执行器 <em id="specCount"></em></span>
+        <div class="toolbar">
+          <button class="btn sm" id="btnUndo" disabled>撤销上一步</button>
+          <button class="btn ghost sm" id="btnDiff">查看改动</button>
+        </div>
+      </div>
+      <p class="hint">与命令行 CLI 共用同一套 op 语义和数据字典。可点预设按钮，或直接粘贴 spec JSON；执行前自动记录快照，支持逐步撤销与导出前改动报告。</p>
+      <div class="btn-grid presets" id="presetGrid"></div>
+      <label class="field-label">spec JSON</label>
+      <textarea id="specInput" rows="5" spellcheck="false" placeholder='{"ops":[{"op":"resources","max":true}]}'></textarea>
+      <div class="btn-row">
+        <button class="btn sm" id="btnSpecDry">预演（只显示改动）</button>
+        <button class="btn primary sm" id="btnSpecRun">执行 spec</button>
+        <button class="btn ghost sm" id="btnSpecClear">清空</button>
+      </div>
+      <div class="spec-result" id="specResult"></div>
+      <div class="diff-report" id="diffReport" hidden></div>
+    </section>
   </div>
 </main>
 
@@ -234,6 +256,7 @@
 <script src="assets/items.js"></script>
 <script src="assets/i18n.js"></script>
 <script src="assets/gamedata.js"></script>
+<script src="assets/opdata.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>

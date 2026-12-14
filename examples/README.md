@@ -15,6 +15,14 @@ python3 scripts/shelter_cli.py apply Vault1.sav --spec examples/female_level1.js
 | `quick_fixes.json` | 随机 20 男 / 30 女；宠物、服装、武器、属性与 111111 一致；执行全部 12 项快捷功能 |
 | `wasteland_pets_collection.json` | 选 25 人前往废土；全员宠物改成 CX404（`cx404_l`）；点亮全部图鉴（生存指南 6 类） |
 | `rooms_max_and_swap.json` | 查看房间布局 → 全部可升级房间升到 3 级 → 交换 97 与 133 两个房间的位置（带网格校验） |
+| `p1_resources.json` | 全部资源拉满到 999999、发 99 个午餐盒 |
+| `p1_inventory.json` | 补齐 130 种宠物目录、发顶级武器/服装、宠物加成值设为 99 |
+| `p1_rooms.json` | 全部房间供电、修复损坏、清加速与紧急标记 |
+| `p1_wasteland.json` | 召回全部废土队伍并重新分配房间，同步终身统计 |
+| `p1_objectives.json` | 完成 3 个日常目标槽与 39 项成就需求 |
+| `p1_stats_window.json` | 编辑终身统计并从存档实际状态同步可推导项 |
+| `p1_time.json` | **高风险**：全部定时任务立即到期、游戏时钟前进 3600 秒 |
+| `p1_dweller_extra.json` | 全员传说稀有度、随机外观、清空家谱 |
 
 单独把巧手先生 / 咔嚓回满血（默认 5000，可用 `value` 自定义）：
 

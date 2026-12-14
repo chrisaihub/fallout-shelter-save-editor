@@ -1,0 +1,5 @@
+{
+  "ops": [
+    {"op": "rooms", "power": true, "repair": true, "clear_rush": true, "emergency_done": true}
+  ]
+}

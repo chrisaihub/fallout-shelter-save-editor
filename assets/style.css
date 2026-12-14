@@ -212,6 +212,34 @@ td.name { color: var(--text); font-weight: 600; }
 .room-legend i { width: 9px; height: 9px; border-radius: 2px; opacity: .8; }
 .room-legend .room-sel-tip { margin-left: auto; color: var(--amber); }
 
+/* ---------- spec executor / diff / export report (P2) ---------- */
+.ops-card textarea {
+  width: 100%; background: var(--bg-2); border: 1px solid var(--line); border-radius: 6px;
+  padding: 10px 12px; color: var(--cyan); font: 12px/1.6 var(--mono); resize: vertical;
+  outline: none; transition: border-color .15s, box-shadow .15s;
+}
+.ops-card textarea:focus { border-color: var(--amber-dim); box-shadow: 0 0 0 3px var(--amber-glow); }
+.btn-grid.presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.btn.preset { text-align: left; justify-content: flex-start; }
+.btn.preset.risk-btn { border-color: rgba(242,124,124,.35); color: var(--red); }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.spec-result, .diff-report, .export-report {
+  margin-top: 12px; padding: 11px 13px; border-radius: 7px; font: 11.5px/1.65 var(--mono);
+  background: rgba(99,214,196,.05); border: 1px solid rgba(99,214,196,.22); color: var(--text);
+  word-break: break-word;
+}
+.export-report { background: rgba(99,214,196,.05); }
+.spec-result:empty { display: none; }
+.spec-result.err { background: rgba(242,124,124,.06); border-color: rgba(242,124,124,.35); color: var(--red); }
+.spec-result strong, .diff-report strong, .export-report strong { color: var(--cyan); }
+.spec-warn { color: var(--amber); margin-top: 4px; }
+.spec-line { margin-top: 4px; color: var(--muted); }
+.spec-line b { color: var(--amber); font-weight: 600; }
+.risk { color: var(--red); }
+.diff-report { background: rgba(244,193,88,.05); border-color: var(--amber-dim); }
+.diff-paths { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line);
+  color: var(--muted); max-height: 210px; overflow: auto; }
+
 footer { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap;
   padding: 16px 26px 26px; border-top: 1px solid var(--line); color: var(--muted);
   font: 11px var(--mono); max-width: 1680px; margin: 0 auto; }
