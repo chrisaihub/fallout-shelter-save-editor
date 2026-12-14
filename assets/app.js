@@ -372,7 +372,7 @@
     const W = PADX + 29 * CW, H = PADY + 25 * RH;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const errs = roomGridErrors(rs);
-    const o = [];
+    const o = [`<rect class="room-hit" x="${PADX}" y="${PADY}" width="${29 * CW}" height="${25 * RH}" fill="transparent"/>`];
     // elevator shafts
     ROOM_ELEVATOR_COLS.forEach(c => o.push(
       `<rect x="${PADX + c * CW}" y="${PADY}" width="${CW}" height="${25 * RH}" fill="rgba(99,214,196,.07)"/>`));
@@ -408,7 +408,9 @@
     }
     if (legend) legend.innerHTML = Object.keys(ROOM_CLASS).map(k =>
       `<span><i style="background:${ROOM_CLASS[k].color}"></i>${ROOM_CLASS[k].label}</span>`).join('') +
-      `<span class="room-sel-tip">已选 ${state.roomSel.length}/2</span>`;
+      `<span class="room-sel-tip">已选 ${state.roomSel.length}/2` +
+      (state.roomSel.length === 1 ? ' · 点空白处移动' : state.roomSel.length === 2 ? ' · 可交换' : ' · 点两个房间') +
+      `</span>`;
     const btn = $('#btnRoomSwap');
     if (btn) btn.disabled = state.roomSel.length !== 2;
   }
@@ -429,6 +431,22 @@
     state.roomSel = [];
     renderAll();
     toast('✓ 已交换 ' + desc + '（布局校验通过）');
+  }
+  function moveSelectedRoom(row, col) {
+    if (state.roomSel.length !== 1) return;
+    const rs = rooms(), r = rs.find(x => x.deserializeID === state.roomSel[0]);
+    if (!r) return;
+    const bak = [r.row, r.col];
+    r.row = row; r.col = col;
+    const errs = roomGridErrors(rs);
+    if (errs.length) {
+      r.row = bak[0]; r.col = bak[1];
+      toast('无法移动：' + errs[0], true); return;
+    }
+    const desc = `#${r.deserializeID} ${ROOM_CN[r.type] || r.type}`;
+    state.roomSel = [];
+    renderAll();
+    toast(`✓ 已把 ${desc} 移到 行${row} 列${col}（布局校验通过）`);
   }
 
   function renderAll() { renderStats(); renderResources(); renderTable(); renderEditor(); renderRoomGrid(); }
@@ -750,12 +768,21 @@
   $$('[data-quick]').forEach(b => b.addEventListener('click', () => applyQuick([b.dataset.quick])));
   $('#btnQuickAll').addEventListener('click', () => applyQuick(QUICK_ORDER));
   $('#roomGrid').addEventListener('click', e => {
-    const g = e.target.closest('[data-rid]');
-    if (!g) return;
-    const rid = +g.dataset.rid, i = state.roomSel.indexOf(rid);
-    if (i >= 0) state.roomSel.splice(i, 1);
-    else { state.roomSel.push(rid); if (state.roomSel.length > 2) state.roomSel.shift(); }
-    renderRoomGrid();
+    const svg = $('#roomGrid'), g = e.target.closest('[data-rid]');
+    if (g) {
+      const rid = +g.dataset.rid, i = state.roomSel.indexOf(rid);
+      if (i >= 0) state.roomSel.splice(i, 1);
+      else { state.roomSel.push(rid); if (state.roomSel.length > 2) state.roomSel.shift(); }
+      renderRoomGrid();
+      return;
+    }
+    // Clicking an empty cell with exactly one room selected moves it there.
+    if (state.roomSel.length !== 1 || !svg.getScreenCTM()) return;
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const row = Math.floor((loc.y - PADY) / RH), col = Math.floor((loc.x - PADX) / CW);
+    if (row >= 0 && row <= ROOM_MAX_ROW && col >= 0 && col < 29) moveSelectedRoom(row, col);
   });
   $('#btnRoomMax').addEventListener('click', () => applyQuick(['maxRooms']));
   $('#btnRoomSwap').addEventListener('click', swapSelectedRooms);
