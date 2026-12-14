@@ -82,17 +82,31 @@ openssl enc   -aes-256-cbc -K a7ca9f33... -iv 74753839... -in plain.json
 - `copy_fields` 的 `fields: "*"` 展开为参照对象除 `serializeId`/`name`/`lastName`/`$$hashKey` 外的全部顶层字段；复制后 `dedupe_hashkeys()` 会重新编号重复的 `$$hashKey`。
 - `clone_to` 深拷贝模板，分配递增 `serializeId`、随机且唯一的英文名、唯一 `$$hashKey`（含 `stats.stats[].$$hashKey`），可覆盖 `gender`/`pregnant`/`babyReady`。
 - `equipment_from` 只改 `equipedOutfit.id` / `equipedWeapon.id`，保留各对象原有的 `hasBeenAssigned` 等标志。
-- `pets_from` 深拷贝参照居民的 `equippedPet`（含 `extraData`）给所有人；参照居民没有宠物时会删除所有人的该字段。
+- `pets_from` 深拷贝参照居民的 `equippedPet`（含 `extraData`）给所有人；参照居民没有宠物时会删除所有人的该字段。也支持 `pet_id` / `pet_name`：按 `vault.inventory.items` 中 `type:"Pet"` 的库存项 → 角色已装备的宠物 → 内置 `PET_CATALOG`（130 种）依次查找，取到的整对象（含真实 `uniqueName` / `bonus` / `bonusValue`）再复制给所有人。
 - `random_gender` 用 `seed` 可复现地打乱全部角色，前 `male` 个设为 2、接下来 `female` 个设为 1，其余保持原值；总数超出人数会报错。
-- `quick` 的 9 个 action 对应原项目 `js/shelter.js` 里的 `removeRocks` / `unlockrooms` / `unlockrecipes` / `maxSpecialAll` / `maxhappinessAll` / `healAll` / `clearemergency` / `acceptdwellersWaiting` / `unlockthemes`。完整配方表 (311) 与房间解锁表 (20) 取自原项目并与新版存档并集；主题解锁除 `survivalW.collectedThemes.themeList` 外也处理 `specialTheme.eventsThemes`（新版存档的实际主题表）。
+- `send_to_wasteland` 从主居民中随机（`seed` 可复现，或 `order:"first"` 取前 N 个）选 `count` 人，为每人追加一个 26 字段的探索队伍到 `vault.wasteland.teams`（`teamType:"Explore"`, `status:"Exploring"`, `teamIndex` 递增，`teamEquipment` 带 25 治疗针/消辐宁，`initialItems` 记录出发装备），同时把该居民 `WillGoToWasteland=true`、`savedRoom=-1`、从 `vault.rooms[].dwellers` 移除，并递增 `allTimeTeamsCounter`。队伍结构参考 [Jxr227/FalloutMelter](https://github.com/Jxr227/FalloutMelter) 的 `Wasteland.scala` / `TeamSpec.scala` 真实存档样例。
+- `quick` 的 10 个 action 对应原项目 `js/shelter.js` 里的 `removeRocks` / `unlockrooms` / `unlockrecipes` / `maxSpecialAll` / `maxhappinessAll` / `healAll` / `clearemergency` / `acceptdwellersWaiting` / `unlockthemes`。完整配方表 (311) 与房间解锁表 (20) 取自原项目并与新版存档并集；主题解锁除 `survivalW.collectedThemes.themeList` 外也处理 `specialTheme.eventsThemes`（新版存档的实际主题表）。`unlock_collection` 是本项目新增：补齐 `survivalW` 的 6 类图鉴列表（见下）。
 - `random_names` 使用内置 55 个名 × 32 个姓（取自游戏真实名字池）组合，`seed` 可复现。
 - `apply` 写入前生成 `.bak`，写入后调用 `verify_write()` 独立解密回读比较（忽略 `$$hashKey` 差异）。
 
-## 6. 已知陷阱
+## 6. 宠物列表与生存指南（图鉴）
+
+**宠物**（`equippedPet`，注意与 `equipedOutfit` 的拼写不同）：`{id, type:"Pet", hasBeenAssigned, hasRandonWeaponBeenAssigned, extraData:{uniqueName, bonus, bonusValue}}`。存档**没有**独立的完整宠物列表字段，可用来源按优先级合并：
+
+1. `vault.inventory.items` 中 `type:"Pet"` 的项 = 库存中已解锁的宠物（本存档 104 项 / 60 种，带中文 `uniqueName` 与实际加成，如 `cx404_l` → `CX404 · XPBoost +38`）。
+2. 所有角色 `equippedPet` 中已装备的宠物。
+3. 内置 `PET_CATALOG`（`assets/gamedata.js` / CLI 常量）：全游戏 130 种宠物，含 `id`/`baseName`/`rarity`/`bonus`/`bonusMin`。
+
+网页下拉用 `<optgroup>` 分组显示「库存已解锁 / 已装备 / 游戏完整目录」，优先采用更全的目录补齐缺失 ID；从目录新建的宠物对象带合法 `extraData`（`bonusValue` 取 `bonusMin`）。
+
+**生存指南图鉴**：`survivalW` 下的 `weapons` / `outfits` / `dwellers` / `pets` / `breeds` / `junk` 是**已点亮条目列表**，每项是 `"N"` 或 `"O"` + code：`N` = 已收集且显示 NEW 徽章，`O` = 已查看。code 是物品的 `codeId`（武器/服装/传说宠物）、传说居民 asset name（`NL_...`）、`EPetBreed` 整数或 junk id。完整 code 表共 621 项（251/187/58/60/43/22），整理自 [dneverson/fallout-shelter-save-editor](https://github.com/dneverson/fallout-shelter-save-editor) 的 `public/gamedata/*.json` 与 `collectionCatalog.ts` 规则。`unlock_collection` 保留已有项、对缺失 code 补 `"N"+code`。`StatsWindow.vaultData.collected*` 只是统计计数，不参与图鉴判定。
+
+## 7. 已知陷阱
 
 - 只改 `currentLevel` 不改 `experienceValue` → 游戏按经验重算，等级弹回。
 - 只改主居民不改 `questDwellers` → 任务结束后角色副本覆盖回来。
 - 把小孩成长任务改成过期而不清理 `children` → 加载时回调会覆盖统一后的装备。
 - 克隆/复制字段后 `$$hashKey` 重复 → Angular 侧可能异常；CLI 已自动去重。
 - 人口超过宿舍容量不影响存档加载，游戏只会提示人口已满。
+- 派人去废土时若不同步从 `vault.rooms[].dwellers` 移除，游戏里会同时出现在房间和废土。
 - 大量重复的 `uniqueData`（传说角色模板）通常可正常加载，但可能影响"是否拥有某传说角色"的判定。

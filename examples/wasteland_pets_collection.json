@@ -1,0 +1,7 @@
+{
+  "ops": [
+    { "op": "send_to_wasteland", "count": 25, "seed": 20261214 },
+    { "op": "pets_from", "pet_name": "CX404" },
+    { "op": "quick", "action": "unlock_collection" }
+  ]
+}

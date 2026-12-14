@@ -118,7 +118,9 @@ select { cursor: pointer; }
 .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .inline { display: flex; gap: 7px; align-items: center; }
 .inline .btn { flex: none; }
-.inline input { flex: 1; }
+.inline input, .inline select { flex: 1; min-width: 0; }
+select optgroup { color: var(--muted); font-style: normal; font-size: 11px; }
+select option { color: var(--text); }
 .triple { display: grid; grid-template-columns: 1fr 1fr auto; gap: 7px; margin-top: 8px; }
 .triple input { width: 100%; padding: 7px 8px; font: 12px var(--mono); }
 .triple .btn { padding: 7px 9px; font-size: 11.5px; }

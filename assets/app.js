@@ -72,10 +72,56 @@
   function label(id, dict) { return dict[id] || id; }
   function nameOf(c) { return (c.name || '') + ' ' + (c.lastName || ''); }
   function petId(c) { return (c.equippedPet && c.equippedPet.id) || ''; }
+  /* Pet choice list, widest source wins:
+     1. save's unlocked pet stock  (vault.inventory.items where type == "Pet",
+        carries real in-game uniqueName / bonus / bonusValue)
+     2. pets already equipped by any dweller
+     3. the project's full 130-pet catalog (window.PET_CATALOG)
+     The save has no dedicated "complete pet list" field, so the stock list and the
+     full catalog are merged; the larger catalog fills every missing id.            */
   function petCatalog() {
     const m = new Map();
-    chars().forEach(c => { if (petId(c)) m.set(petId(c), clone(c.equippedPet)); });
+    const add = (id, obj, name, group) => {
+      const ex = obj.extraData || {};
+      const bonus = ex.bonus ? ` · ${ex.bonus} +${ex.bonusValue ?? 0}` : '';
+      m.set(id, { obj, name, group, label: `${name} (${id})${bonus}` });
+    };
+    const inv = state.data ? (getPath(state.data, 'vault.inventory.items') || []) : [];
+    inv.forEach(it => {
+      if (!it || it.type !== 'Pet' || !it.id || m.has(it.id)) return;
+      add(it.id, it, (it.extraData || {}).uniqueName || it.id, 'stock');
+    });
+    chars().forEach(c => {
+      const id = petId(c);
+      if (id && !m.has(id)) add(id, c.equippedPet, (c.equippedPet.extraData || {}).uniqueName || id, 'equipped');
+    });
+    (window.PET_CATALOG || []).forEach(p => {
+      if (m.has(p.id)) return;
+      const val = p.bonusMin ?? 1;
+      add(p.id, { id: p.id, type: 'Pet', hasBeenAssigned: false,
+        hasRandonWeaponBeenAssigned: false,
+        extraData: { uniqueName: p.baseName || p.name, bonus: p.bonus || '', bonusValue: val } },
+        p.baseName || p.name, 'all');
+    });
     return m;
+  }
+  function petOptions(selected, includeNone) {
+    const cat = petCatalog(), groups = { stock: [], equipped: [], all: [] };
+    cat.forEach((v, id) => groups[v.group].push(`<option value="${id}"${id === selected ? ' selected' : ''}>${v.label}</option>`));
+    const G = { stock: '库存已解锁', equipped: '已装备', all: '游戏完整目录' };
+    let html = includeNone ? '<option value="">无宠物</option>' : '';
+    ['stock', 'equipped', 'all'].forEach(k => {
+      if (groups[k].length) html += `<optgroup label="${G[k]}（${groups[k].length}）">${groups[k].join('')}</optgroup>`;
+    });
+    return html;
+  }
+  function renderPetCatalogInfo() {
+    const el = $('#petCatalogInfo'); if (!el) return;
+    const cat = petCatalog();
+    const stock = [...cat.values()].filter(v => v.group === 'stock').length;
+    el.textContent = state.data
+      ? `存档库存已解锁 ${stock} 种；游戏完整目录 ${(window.PET_CATALOG || []).length} 种；合并后共 ${cat.size} 项可选（已优先采用更全的列表）。`
+      : '载入存档后自动合并存档库存与游戏完整宠物目录。';
   }
 
   function dedupeHashKeys() {
@@ -189,16 +235,15 @@
   function renderPetSelect() {
     const sel = $('#petSelect');
     if (!sel) return;
-    const cat = petCatalog();
     const cur = state.selected ? petId(state.selected) : '';
-    let html = '<option value="">无宠物</option>';
-    cat.forEach((_, id) => { html += `<option value="${id}">${id}</option>`; });
-    if (cur && !cat.has(cur)) html += `<option value="${cur}">${cur}</option>`;
-    sel.innerHTML = html;
+    sel.innerHTML = petOptions(cur, true);
     sel.value = cur || '';
     const ex = state.selected && state.selected.equippedPet && state.selected.equippedPet.extraData;
-    $('#petBonus').value = ex
+    if ($('#petBonus')) $('#petBonus').value = ex
       ? `${ex.uniqueName || '未命名'} · ${ex.bonus || '加成未知'} +${ex.bonusValue ?? 0}` : '无';
+    const b = $('#bulkPetSelect');
+    if (b) { const prev = b.value || cur; b.innerHTML = petOptions(prev, false); b.value = prev; }
+    renderPetCatalogInfo();
   }
 
   function renderEditor() {
@@ -282,6 +327,14 @@
         else if (c.equippedPet) { delete c.equippedPet; n++; }
       });
       return v ? `宠物统一为 ${v.id}（${n} 人）` : `已清除所有人的宠物（${n} 人）`;
+    },
+    petById: () => {
+      const b = $('#bulkPetSelect'), id = b && b.value;
+      if (!id) { toast('请先在宠物列表中选择一只宠物', true); return null; }
+      const entry = petCatalog().get(id);
+      if (!entry) { toast('找不到该宠物数据', true); return null; }
+      chars().forEach(c => { c.equippedPet = clone(entry.obj); });
+      return `全员宠物设为 ${entry.name}（${id}，${chars().length} 人）`;
     },
     special: () => {
       if (!requireSelected()) return null;
@@ -418,10 +471,25 @@
         t.extraData.IsCrafted = true; t.extraData.IsClaimed = true; t.extraData.IsNew = true; n++;
       });
       return `解锁全部主题（${n} 项）`;
+    },
+    unlockCollection: () => {
+      // 生存指南（Survival Guide）图鉴：survivalW.<key> 是 "N"/"O" + code 的字符串列表。
+      // "N" = 已收集且点亮 NEW 徽章，"O" = 已查看。缺失的 code 一律补 "N"。
+      const sw = state.data.survivalW || (state.data.survivalW = {});
+      const codes = window.COLLECTION_CODES || {};
+      let added = 0;
+      Object.keys(codes).forEach(k => {
+        const cur = sw[k] || [];
+        const have = new Set(cur.map(e => String(e).slice(1)));
+        const miss = codes[k].filter(c => !have.has(String(c)));
+        sw[k] = cur.concat(miss.map(c => 'N' + c));
+        added += miss.length;
+      });
+      return `点亮全部图鉴（新增 ${added} 项，共 ${Object.keys(codes).reduce((n, k) => n + sw[k].length, 0)} 项）`;
     }
   };
   const QUICK_ORDER = ['removeRocks', 'unlockRooms', 'unlockRecipes', 'maxStats', 'maxHappiness',
-                       'healAll', 'clearEmergency', 'acceptWaiting', 'unlockThemes'];
+                       'healAll', 'clearEmergency', 'acceptWaiting', 'unlockThemes', 'unlockCollection'];
   function applyQuick(names) {
     if (!state.data) { toast('请先载入存档', true); return; }
     const results = names.map(k => quick[k]()).filter(Boolean);
@@ -526,7 +594,7 @@
       if (!id) delete state.selected.equippedPet;
       else {
         const cat = petCatalog();
-        state.selected.equippedPet = cat.get(id) ? clone(cat.get(id)) :
+        state.selected.equippedPet = cat.get(id) ? clone(cat.get(id).obj) :
           { id, type: 'Pet', hasBeenAssigned: false, hasRandonWeaponBeenAssigned: false,
             extraData: { uniqueName: '', bonus: '', bonusValue: 0 } };
       }

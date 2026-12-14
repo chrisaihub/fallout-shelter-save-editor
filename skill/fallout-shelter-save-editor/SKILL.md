@@ -32,15 +32,18 @@ python3 scripts/shelter_cli.py inspect <存档路径> --json
 | `starred_names` | 把 `name`/`lastName` 中含 `*` 的替换为英文名 | `value`, 可选 `exclude` |
 | `random_names` | 全部随机英文名（保证唯一，取自游戏原名池） | 可选 `seed`, `exclude` |
 | `equipment_from` | 所有人服装/武器与参照居民一致 | `reference`, 可选 `exclude` |
-| `pets_from` | 所有人宠物（含 `extraData` 加成）与参照居民一致 | `reference`, 可选 `where` / `exclude` |
+| `pets_from` | 所有人宠物（含 `extraData` 加成）与参照居民一致，或直接指定宠物 ID/名字 | `reference` 或 `pet_id` / `pet_name`，可选 `where` / `exclude` |
 | `copy_fields` | 把参照居民的任意字段（或 `"*"` 全部）复制给所有人 | `reference`, `fields`, 可选 `where` / `exclude` |
 | `grow_children` | 清空小孩成长任务与房间儿童列表，全部变成成年人 | 可选 `clean_notifications` |
 | `clone_to` | 以模板居民克隆补足到指定人数 | `count`, `template`, 可选 `gender`/`pregnant`/`babyReady`/`seed` |
 | `random_gender` | 随机挑选 N 人设为男性、M 人设为女性，其余不变 | `male`, `female`, 可选 `seed` |
+| `send_to_wasteland` | 选 N 名居民前往废土：创建探索队伍、设 `WillGoToWasteland`、移出房间 | `count`, 可选 `seed` / `order` |
 | `quick` | 执行避难所级快捷功能 | `all:true` 或 `actions` 列表 / `action` 单项 |
 | `raw` | 改动存档 JSON 任意路径（非居民字段） | `path`, `value` |
 
-`quick` 的 9 个 action：`remove_rocks`、`unlock_rooms`、`unlock_recipes`、`max_stats`、`max_happiness`、`heal_all`、`clear_emergency`、`accept_waiting`、`unlock_themes`（对应网页版的 9 项中文快捷功能）。
+`quick` 的 10 个 action：`remove_rocks`、`unlock_rooms`、`unlock_recipes`、`max_stats`、`max_happiness`、`heal_all`、`clear_emergency`、`accept_waiting`、`unlock_themes`、`unlock_collection`（对应网页版的 10 项中文快捷功能）。
+
+宠物数据来源优先级：`vault.inventory.items` 中 `type:"Pet"` 的库存项（带真实 `uniqueName` / `bonus`）→ 角色已装备的 `equippedPet` → 内置 `PET_CATALOG`（130 种全游戏宠物）。按名字指定宠物时用 `pet_name`（如 `"CX404"`），按 ID 用 `pet_id`（如 `"cx404_l"`）。
 
 所有 op 执行完会自动去重 Angular 的 `$$hashKey`，避免克隆/复制后产生重复运行时 ID。
 
@@ -94,7 +97,8 @@ python3 scripts/shelter_cli.py apply <存档> --spec /tmp/spec.json
 ```json
 {"ops":[
  {"op":"random_gender","male":20,"female":30,"seed":7},
- {"op":"pets_from","reference":{"name":"111111"}},
+ {"op":"pets_from","pet_name":"CX404"},
+ {"op":"send_to_wasteland","count":25},
  {"op":"quick","all":true}
 ]}
 ```

@@ -100,6 +100,12 @@
         <button class="btn sm" id="btnApplyToAll">装备 / 属性 / 宠物 → 全员</button>
       </div>
       <p class="hint small">宠物含 ID 与加成数据，会整份复制给所有人。</p>
+      <label class="field-label">宠物列表（全员）</label>
+      <div class="inline">
+        <select id="bulkPetSelect"></select>
+        <button class="btn sm" data-bulk="petById">全员设为该宠物</button>
+      </div>
+      <p class="hint small" id="petCatalogInfo">载入存档后自动读取完整宠物列表。</p>
 
       <label class="field-label">人口</label>
       <div class="inline">
@@ -122,10 +128,12 @@
         <button class="btn sm" data-quick="clearEmergency">清除所有房间紧急状态</button>
         <button class="btn sm" data-quick="acceptWaiting">接受所有等待中的居民</button>
         <button class="btn sm" data-quick="unlockThemes">解锁全部主题</button>
+        <button class="btn sm" data-quick="unlockCollection">解锁 / 点亮全部图鉴</button>
       </div>
       <div class="btn-row">
-        <button class="btn primary sm" id="btnQuickAll">一键执行全部 9 项</button>
+        <button class="btn primary sm" id="btnQuickAll">一键执行全部 10 项</button>
       </div>
+      <p class="hint small">图鉴即「生存指南」收集册：武器、服装、传说居民、宠物、宠物品种、垃圾。</p>
     </section>
 
     <section class="card">
@@ -181,8 +189,7 @@
           <label class="wide">服装<select data-path="equipedOutfit.id" id="outfitSelect"></select></label>
           <label class="wide">武器<select data-path="equipedWeapon.id" id="weaponSelect"></select></label>
           <label class="wide">宠物<select id="petSelect"></select></label>
-          <label class="wide">宠物加成<input type="text" id="petBonus" readonly></label>
-        </div>
+          <label class="wide">宠物加成<input type="text" id="petBonus" readonly></label>        </div>
         <div class="checks">
           <label class="check"><input type="checkbox" data-path="pregnant"> 怀孕</label>
           <label class="check"><input type="checkbox" data-path="babyReady"> 婴儿待产</label>

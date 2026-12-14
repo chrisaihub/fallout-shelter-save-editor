@@ -13,5 +13,6 @@ python3 scripts/shelter_cli.py apply Vault1.sav --spec examples/female_level1.js
 | `kids_and_equipment.json` | 小孩转成年；带 `*` 名字改 Morgan（111111 除外）；全女性怀孕；服装武器与 111111 一致 |
 | `200_males.json` | 以 111111 为模板补足到 200 人、全男性、名字全随机、全部字段与 111111 一致 |
 | `quick_fixes.json` | 随机 20 男 / 30 女；宠物、服装、武器、属性与 111111 一致；执行 9 项快捷功能 |
+| `wasteland_pets_collection.json` | 选 25 人前往废土；全员宠物改成 CX404（`cx404_l`）；点亮全部图鉴（生存指南 6 类） |
 
 `reference` / `template` 里的 `{"name":"111111"}` 需替换成你存档里真实存在的唯一居民；若名字被随机化，改用 `{"serializeId":18}` 这类稳定 ID。
