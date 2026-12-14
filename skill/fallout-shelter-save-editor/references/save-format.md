@@ -98,7 +98,7 @@ openssl enc   -aes-256-cbc -K a7ca9f33... -iv 74753839... -in plain.json
 2. 所有角色 `equippedPet` 中已装备的宠物。
 3. 内置 `PET_CATALOG`（`assets/gamedata.js` / CLI 常量）：全游戏 130 种宠物，含 `id`/`baseName`/`rarity`/`bonus`/`bonusMin`。
 
-网页下拉用 `<optgroup>` 分组显示「库存已解锁 / 已装备 / 游戏完整目录」，优先采用更全的目录补齐缺失 ID；从目录新建的宠物对象带合法 `extraData`（`bonusValue` 取 `bonusMin`）。
+网页下拉用 `<optgroup>` 分组显示「库存已解锁 / 已装备 / 游戏完整目录」，优先采用更全的目录补齐缺失 ID；从目录新建的宠物对象带合法 `extraData`（`bonusValue` 取 `bonusMin`）。网页 `assets/i18n.js` 提供中英对照字典（品种、专属名、加成、类型、稀有度及 343 件服装/武器译名），显示统一为 `中文 (English)` 并保留英文与 ID；CLI 的 `PET_CATALOG` 仍以英文 ID / `baseName` 作为查找键不变。
 
 **生存指南图鉴**：`survivalW` 下的 `weapons` / `outfits` / `dwellers` / `pets` / `breeds` / `junk` 是**已点亮条目列表**，每项是 `"N"` 或 `"O"` + code：`N` = 已收集且显示 NEW 徽章，`O` = 已查看。code 是物品的 `codeId`（武器/服装/传说宠物）、传说居民 asset name（`NL_...`）、`EPetBreed` 整数或 junk id。完整 code 表共 621 项（251/187/58/60/43/22），整理自 [dneverson/fallout-shelter-save-editor](https://github.com/dneverson/fallout-shelter-save-editor) 的 `public/gamedata/*.json` 与 `collectionCatalog.ts` 规则。`unlock_collection` 保留已有项、对缺失 code 补 `"N"+code`。`StatsWindow.vaultData.collected*` 只是统计计数，不参与图鉴判定。
 

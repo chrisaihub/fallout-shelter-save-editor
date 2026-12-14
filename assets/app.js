@@ -69,7 +69,28 @@
     clearTimeout(toast._timer);
     toast._timer = setTimeout(() => t.className = 'toast', 3200);
   }
-  function label(id, dict) { return dict[id] || id; }
+  /* 中英对照：中文 (English)；没有译名时回退英文，中文原文不重复加括号 */
+  function bilingual(cn, en) {
+    if (cn && en && cn !== en) return cn + ' (' + en + ')';
+    return cn || en || '';
+  }
+  function itemLabel(en) { return bilingual((window.ITEM_CN || {})[en], en); }
+  function label(id, dict) { return itemLabel(dict[id] || id); }
+  function bonusLabel(b) { return bilingual((window.PET_BONUS_CN || {})[b], b); }
+  function petEn(id) {
+    const p = (window.PET_CATALOG || []).find(x => x.id === id);
+    return p ? (p.baseName || p.name) : '';
+  }
+  function petCn(name, id) {
+    if (!name) return '';
+    if (/[\u4e00-\u9fff]/.test(name)) return name;  // 存档库存里本来就是中文
+    const b = window.PET_BREED_CN || {}, n = window.PET_NAME_CN || {};
+    return n[name] || b[name] || b[petEn(id)] || '';
+  }
+  function petDisplay(id, name) {
+    const cn = petCn(name, id), en = petEn(id) || (/[\u4e00-\u9fff]/.test(name || '') ? '' : name);
+    return bilingual(cn, en || name) || id;
+  }
   function nameOf(c) { return (c.name || '') + ' ' + (c.lastName || ''); }
   function petId(c) { return (c.equippedPet && c.equippedPet.id) || ''; }
   /* Pet choice list, widest source wins:
@@ -83,8 +104,8 @@
     const m = new Map();
     const add = (id, obj, name, group) => {
       const ex = obj.extraData || {};
-      const bonus = ex.bonus ? ` · ${ex.bonus} +${ex.bonusValue ?? 0}` : '';
-      m.set(id, { obj, name, group, label: `${name} (${id})${bonus}` });
+      const bonus = ex.bonus ? ` · ${bonusLabel(ex.bonus)} +${ex.bonusValue ?? 0}` : '';
+      m.set(id, { obj, name, group, label: `${petDisplay(id, name)} (${id})${bonus}` });
     };
     const inv = state.data ? (getPath(state.data, 'vault.inventory.items') || []) : [];
     inv.forEach(it => {
@@ -120,7 +141,7 @@
     const cat = petCatalog();
     const stock = [...cat.values()].filter(v => v.group === 'stock').length;
     el.textContent = state.data
-      ? `存档库存已解锁 ${stock} 种；游戏完整目录 ${(window.PET_CATALOG || []).length} 种；合并后共 ${cat.size} 项可选（已优先采用更全的列表）。`
+      ? `存档库存已解锁 ${stock} 种；游戏完整目录 ${(window.PET_CATALOG || []).length} 种；合并后共 ${cat.size} 项可选（已优先采用更全的列表）。所有名称均为「中文 (English)」中英对照，加成也已汉化。`
       : '载入存档后自动合并存档库存与游戏完整宠物目录。';
   }
 
@@ -189,8 +210,15 @@
   function filtered() {
     let list = dwellers().map((c, i) => ({ c, i }));
     const q = state.search.trim().toLowerCase();
-    if (q) list = list.filter(({ c }) => [c.name, c.lastName, getPath(c, 'equipedOutfit.id'),
-      getPath(c, 'equipedWeapon.id'), petId(c), c.rarity].join(' ').toLowerCase().includes(q));
+    if (q) list = list.filter(({ c }) => {
+      const oid = getPath(c, 'equipedOutfit.id'), wid = getPath(c, 'equipedWeapon.id');
+      const pid = petId(c), pname = (c.equippedPet && (c.equippedPet.extraData || {}).uniqueName) || '';
+      return [c.name, c.lastName, oid, wid, pid, c.rarity,
+        itemLabel(window.OUTFITS[oid] || oid), itemLabel(window.WEAPONS[wid] || wid),
+        petDisplay(pid, pname), pname,
+        bonusLabel((c.equippedPet && (c.equippedPet.extraData || {}).bonus) || '')]
+        .join(' ').toLowerCase().includes(q);
+    });
     const s = state.sort;
     if (s !== 'default') list.sort((a, b) => {
       const f = x => s === 'level' ? getPath(x.c, 'experience.currentLevel') || 0
@@ -211,7 +239,8 @@
       const g = c.gender === 1 ? '<span class="tag f">女</span>' : '<span class="tag m">男</span>';
       const rarity = c.rarity === 'Legendary' ? 'legendary' : c.rarity === 'Rare' ? 'rare' : '';
       const status = c.pregnant ? '<span class="tag preg">怀孕</span>' : '<span class="tag">-</span>';
-      const pet = petId(c) ? `<span class="tag pet" title="${petId(c)}">${petId(c)}</span>` : '<span class="tag">无</span>';
+      const pid = petId(c), pname = (c.equippedPet && (c.equippedPet.extraData || {}).uniqueName) || '';
+      const pet = pid ? `<span class="tag pet" title="${pid} · ${pname}">${petDisplay(pid, pname)}</span>` : '<span class="tag">无</span>';
       return `<tr data-id="${c.serializeId}" class="${state.selected === c ? 'active' : ''}">
         <td class="mono">${c.serializeId}</td>
         <td class="name">${nameOf(c).trim() || '(无名)'}</td>
@@ -240,7 +269,7 @@
     sel.value = cur || '';
     const ex = state.selected && state.selected.equippedPet && state.selected.equippedPet.extraData;
     if ($('#petBonus')) $('#petBonus').value = ex
-      ? `${ex.uniqueName || '未命名'} · ${ex.bonus || '加成未知'} +${ex.bonusValue ?? 0}` : '无';
+      ? `${petDisplay(cur, ex.uniqueName || '')} · ${ex.bonus ? bonusLabel(ex.bonus) : '加成未知'} +${ex.bonusValue ?? 0}` : '无';
     const b = $('#bulkPetSelect');
     if (b) { const prev = b.value || cur; b.innerHTML = petOptions(prev, false); b.value = prev; }
     renderPetCatalogInfo();
@@ -635,9 +664,11 @@
     toast('✓ 资源已更新');
   });
 
-  // Populate outfit / weapon selects with the game's own item list.
-  const opts = dict => Object.keys(dict).sort((a, b) => dict[a].localeCompare(dict[b]))
-    .map(k => `<option value="${k}">${dict[k]} (${k})</option>`).join('');
+  // Populate outfit / weapon selects with the game's own item list (中文 (English) (id)).
+  const opts = dict => Object.keys(dict)
+    .sort((a, b) => ((window.ITEM_CN || {})[dict[a]] || dict[a])
+      .localeCompare((window.ITEM_CN || {})[dict[b]] || dict[b], 'zh-Hans-CN'))
+    .map(k => `<option value="${k}">${itemLabel(dict[k])} (${k})</option>`).join('');
   $('#outfitSelect').innerHTML = opts(window.OUTFITS);
   $('#weaponSelect').innerHTML = opts(window.WEAPONS);
 
