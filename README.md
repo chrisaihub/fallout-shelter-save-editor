@@ -4,6 +4,12 @@
 > **全新网页编辑器** + **零依赖 Python CLI** + **WorkBuddy Skill**。
 > 上传 `.sav` 存档、描述要改什么，就能直接得到改好的存档。
 
+## 🌐 在线使用（无需安装，直接打开）
+
+**https://hendersonobrien123-ai.github.io/fallout-shelter-save-editor/**
+
+由 GitHub Pages 免费托管，仓库 `main` 分支根目录即为网站根目录，推送后自动更新；存档全程只在你的浏览器本地解密，不会上传。
+
 ![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![No dependencies](https://img.shields.io/badge/dependencies-none-green)
 ![Offline](https://img.shields.io/badge/runs-100%25%20local-orange)
