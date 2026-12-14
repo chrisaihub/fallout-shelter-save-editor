@@ -552,7 +552,7 @@ COLLECTION_CODES = {"weapons": ["0", "1", "10", "100", "101", "102", "103", "104
 
 QUICK_ACTIONS = ("remove_rocks", "unlock_rooms", "unlock_recipes", "max_stats",
                  "max_happiness", "heal_all", "heal_mr_handy", "clear_emergency",
-                 "accept_waiting", "unlock_themes", "unlock_collection")
+                 "accept_waiting", "unlock_themes", "unlock_collection", "max_rooms")
 
 # Mr. Handy / Snip-Snip (咔嚓) full health in the game.
 MR_HANDY_MAX_HEALTH = 5000
@@ -729,6 +729,10 @@ def _quick_one(save, action, opts=None):
                     revived += 1
                 n += 1
         return {"actors": n, "health": val, "revived": revived}
+    if action == "max_rooms":
+        # Elevators / Entrance / FakeWasteland cannot be upgraded in game.
+        return op_room_layout(save, {"upgrade": True, "level": opts.get("level", ROOM_MAX_LEVEL),
+                                     "merge": opts.get("merge", False)})
     if action == "clear_emergency":
         rooms = save.data.get("vault", {}).get("rooms", [])
         for r in rooms:
@@ -786,6 +790,148 @@ def op_quick(save, o):
     return {"results": out}
 
 
+# --------------------------------------------------------------------------- #
+# Room layout: levels, grid coordinates and validation
+# --------------------------------------------------------------------------- #
+# Vault map is a 25-row grid. Column 9 / 19 are the elevator shafts; the three
+# buildable zones are 0-8, 10-18 and 20-28. A room occupies `mergeLevel`
+# consecutive columns starting at `col`. `savedRoom` on dwellers references
+# `deserializeID`, NOT the coordinates, so moving rooms never breaks a link.
+ROOM_MAX_ROW = 24
+ROOM_ELEVATOR_COLS = (9, 19)
+ROOM_ZONES = ((0, 8), (10, 18), (20, 28))
+ROOM_MAX_LEVEL = 3
+ROOM_MAX_MERGE = 3
+ROOM_NO_UPGRADE = ("Elevator", "Entrance", "FakeWasteland")
+ROOM_CN = {
+    "Entrance": "避难所大门", "FakeWasteland": "废土入口", "Elevator": "电梯",
+    "Storage": "仓库", "Energy2": "核能发电站", "NukaCola": "核子可乐装瓶厂",
+    "LivingQuarters": "起居室", "MedBay": "医疗室", "ScienceLab": "科学实验室",
+    "WeaponFactory": "武器工坊", "OutfitFactory": "服装工坊", "Overseer": "监督者办公室",
+}
+
+
+def room_width(r):
+    """Number of grid columns a room occupies."""
+    return 1 if r.get("type") == "Elevator" else max(1, int(r.get("mergeLevel", 1)))
+
+
+def room_cells(r):
+    return [(r.get("row"), c) for c in range(r.get("col", 0), r.get("col", 0) + room_width(r))]
+
+
+def room_can_upgrade(r):
+    return r.get("type") not in ROOM_NO_UPGRADE and r.get("class") != "Utility"
+
+
+def room_grid_errors(rooms):
+    """Return a list of layout violations (empty means the grid is legal)."""
+    errs, seen = [], {}
+    for r in rooms:
+        rid, row, col = r.get("deserializeID"), r.get("row"), r.get("col")
+        w, is_elev = room_width(r), r.get("type") == "Elevator"
+        tag = "#%s %s" % (rid, ROOM_CN.get(r.get("type"), r.get("type")))
+        if not (0 <= row <= ROOM_MAX_ROW):
+            errs.append("%s 行 %s 超出 0-%d" % (tag, row, ROOM_MAX_ROW))
+        if is_elev:
+            if col not in ROOM_ELEVATOR_COLS:
+                errs.append("%s 电梯不在固定电梯列 %s" % (tag, ROOM_ELEVATOR_COLS))
+        else:
+            zone = next((z for z in ROOM_ZONES if z[0] <= col <= z[1]), None)
+            if zone is None or col + w - 1 > zone[1]:
+                errs.append("%s 占据 (%s,%s)-(%s) 越过可建区域或电梯井" %
+                            (tag, row, col, col + w - 1))
+        for cell in room_cells(r):
+            if cell in seen:
+                errs.append("%s 与 #%s 在 (行%s,列%s) 重叠" % (tag, seen[cell], cell[0], cell[1]))
+            seen[cell] = rid
+    return errs
+
+
+def op_room_layout(save, o):
+    """Inspect / upgrade / move / swap rooms in ``vault.rooms``.
+
+    Options (all optional, may be combined):
+      upgrade: true            set every upgradeable room's ``level`` to 3
+      merge:   true            also set ``mergeLevel`` to 3 (skipped if it would
+                               break the grid)
+      level / merge_level: int custom target instead of 3
+      swap:    [id1, id2]      exchange two rooms' row/col (by deserializeID)
+      move:    {id,row,col}    move one room to an explicit coordinate
+      inspect: true            report only, never modify
+    """
+    rooms = save.data.get("vault", {}).get("rooms", [])
+    by_id = {r.get("deserializeID"): r for r in rooms}
+    before = room_grid_errors(rooms)
+    out = {"rooms": len(rooms), "grid_valid_before": not before, "grid_errors_before": before[:10]}
+    if o.get("inspect"):
+        levels = {}
+        for r in rooms:
+            levels[r.get("level")] = levels.get(r.get("level"), 0) + 1
+        out.update({"levels": levels,
+                    "upgradeable": sum(1 for r in rooms if room_can_upgrade(r)),
+                    "maxed": sum(1 for r in rooms if room_can_upgrade(r)
+                                 and r.get("level") == ROOM_MAX_LEVEL)})
+        return out
+    if o.get("upgrade"):
+        target = int(o.get("level", ROOM_MAX_LEVEL))
+        n = 0
+        for r in rooms:
+            if room_can_upgrade(r) and r.get("level") != target:
+                r["level"] = target
+                n += 1
+        out["upgraded"] = n
+        out["level"] = target
+    if o.get("merge"):
+        target = int(o.get("merge_level", ROOM_MAX_MERGE))
+        n, skipped = 0, 0
+        for r in rooms:
+            if not room_can_upgrade(r) or r.get("mergeLevel") == target:
+                continue
+            old = r.get("mergeLevel")
+            r["mergeLevel"] = target
+            errs = room_grid_errors(rooms)
+            if any(("#%s " % r.get("deserializeID")) in e for e in errs):
+                r["mergeLevel"] = old  # would overlap a neighbour / elevator
+                skipped += 1
+            else:
+                n += 1
+        out["merged"] = n
+        out["merge_skipped"] = skipped
+        out["merge_level"] = target
+    if o.get("swap"):
+        ids = o["swap"]
+        if len(ids) != 2:
+            raise ValueError("swap needs exactly two room deserializeIDs")
+        a, b = (by_id.get(i) for i in ids)
+        if a is None or b is None:
+            raise ValueError("swap: room id not found: %s" % [i for i in ids if i not in by_id])
+        a["row"], a["col"], b["row"], b["col"] = b["row"], b["col"], a["row"], a["col"]
+        errs = room_grid_errors(rooms)
+        if errs:
+            a["row"], a["col"], b["row"], b["col"] = b["row"], b["col"], a["row"], a["col"]
+            raise ValueError("swap would break the room grid: %s" % "; ".join(errs[:5]))
+        out["swapped"] = [a["row"], a["col"]], [b["row"], b["col"]]
+    if o.get("move"):
+        m = o["move"]
+        r = by_id.get(m.get("id"))
+        if r is None:
+            raise ValueError("move: room id not found: %s" % m.get("id"))
+        old = (r["row"], r["col"])
+        r["row"], r["col"] = int(m["row"]), int(m["col"])
+        errs = room_grid_errors(rooms)
+        if errs:
+            r["row"], r["col"] = old
+            raise ValueError("move would break the room grid: %s" % "; ".join(errs[:5]))
+        out["moved"] = {"id": r["deserializeID"], "from": old, "to": [r["row"], r["col"]]}
+    after = room_grid_errors(rooms)
+    out["grid_valid_after"] = not after
+    out["grid_errors_after"] = after[:10]
+    if after:
+        raise ValueError("room layout invalid after operation: %s" % "; ".join(after[:5]))
+    return out
+
+
 OPS = {
     "set": op_set,
     "set_many": op_set_many,
@@ -799,6 +945,7 @@ OPS = {
     "random_gender": op_random_gender,
     "pets_from": op_pets_from,
     "send_to_wasteland": op_send_to_wasteland,
+    "room_layout": op_room_layout,
     "quick": op_quick,
 }
 

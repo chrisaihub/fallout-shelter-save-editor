@@ -30,7 +30,7 @@ openssl enc   -aes-256-cbc -K a7ca9f33... -iv 74753839... -in plain.json
 - `dwellers.dwellers[]` — 主居民数组（决定"人口数"）
 - `dwellers.actors[]` — 巧手先生 / 咔嚓等机器人（不是居民）。每项含 `characterType`（`2` = 巧手先生系列、`3` = 宠物 actor）、`actorDataId`（咔嚓为 `SnipSnip`，宠物 actor 为宠物 ID）、`serializeId`、`name`、`health`（数值，满值 5000）、`death`、`savedRoom`、`MrHandyVariantID`（`MrHandy`）、`canCollect`、`willGoToWasteland`、`equipment`。`questDwellers.actors[]` 是任务中的镜像（常为空）
 - `questDwellers.dwellers[]` — 任务中的角色镜像，`serializeId` 常与主居民中某人重复；改主居民时**必须同步改这里**
-- `vault.rooms[]` — 房间；`dwellers`/`children` 是房间内的 ID 引用
+- `vault.rooms[]` — 房间；`dwellers`/`children` 是房间内的 ID 引用。位置字段 `row`(0–24) / `col` 是绝对格坐标，第 9、19 列是固定电梯井，三个可建区为 0–8、10–18、20–28；房间占 `mergeLevel` 列宽（电梯 1 格），`level`(1–3) 是房间等级，`deserializeID` 是房间唯一 ID。`savedRoom` 引用 `deserializeID` 而非坐标，改 `row`/`col` 不会打乱居民分配。`withHole` 仅出现在电梯，表示是否挖通
 - `taskMgr.tasks[]` — 定时任务，`{startTime, endTime, id, paused, rescheduleToOldest}`
 - `vault.storage.resources` — Nuka / Food / Energy / Water / StimPack / RadAway 等资源
 
@@ -85,7 +85,8 @@ openssl enc   -aes-256-cbc -K a7ca9f33... -iv 74753839... -in plain.json
 - `pets_from` 深拷贝参照居民的 `equippedPet`（含 `extraData`）给所有人；参照居民没有宠物时会删除所有人的该字段。也支持 `pet_id` / `pet_name`：按 `vault.inventory.items` 中 `type:"Pet"` 的库存项 → 角色已装备的宠物 → 内置 `PET_CATALOG`（130 种）依次查找，取到的整对象（含真实 `uniqueName` / `bonus` / `bonusValue`）再复制给所有人。
 - `random_gender` 用 `seed` 可复现地打乱全部角色，前 `male` 个设为 2、接下来 `female` 个设为 1，其余保持原值；总数超出人数会报错。
 - `send_to_wasteland` 从主居民中随机（`seed` 可复现，或 `order:"first"` 取前 N 个）选 `count` 人，为每人追加一个 26 字段的探索队伍到 `vault.wasteland.teams`（`teamType:"Explore"`, `status:"Exploring"`, `teamIndex` 递增，`teamEquipment` 带 25 治疗针/消辐宁，`initialItems` 记录出发装备），同时把该居民 `WillGoToWasteland=true`、`savedRoom=-1`、从 `vault.rooms[].dwellers` 移除，并递增 `allTimeTeamsCounter`。队伍结构参考 [Jxr227/FalloutMelter](https://github.com/Jxr227/FalloutMelter) 的 `Wasteland.scala` / `TeamSpec.scala` 真实存档样例。
-- `quick` 的 11 个 action，其中 9 个对应原项目 `js/shelter.js` 里的 `removeRocks` / `unlockrooms` / `unlockrecipes` / `maxSpecialAll` / `maxhappinessAll` / `healAll` / `clearemergency` / `acceptdwellersWaiting` / `unlockthemes`；`unlock_collection`（补齐 `survivalW` 6 类图鉴）与 `heal_mr_handy` 是本项目新增。完整配方表 (311) 与房间解锁表 (20) 取自原项目并与新版存档并集；主题解锁除 `survivalW.collectedThemes.themeList` 外也处理 `specialTheme.eventsThemes`（新版存档的实际主题表）。`op_quick` 把整个 op 字典作为 `opts` 传给 `_quick_one`，因此单项 action 可带 `value`，如 `{"op":"quick","action":"heal_mr_handy","value":5000}`。
+- `room_layout` 新增：支持 `inspect` / `upgrade` / `merge` / `swap:[id1,id2]` / `move:{id,row,col}`，内置 `room_grid_errors()` 校验（行范围、电梯列、区域边界、房间重叠），任何会破坏布局的改动自动回滚。`upgrade` 只改可升级房间的 `level`（排除 `Elevator` / `Entrance` / `FakeWasteland`），`merge` 改 `mergeLevel` 时会逐间试错、冲突则跳过。网页「房间布局」面板是同一套规则的可视化版本。
+- `quick` 的 12 个 action，其中 9 个对应原项目 `js/shelter.js` 里的 `removeRocks` / `unlockrooms` / `unlockrecipes` / `maxSpecialAll` / `maxhappinessAll` / `healAll` / `clearemergency` / `acceptdwellersWaiting` / `unlockthemes`；`unlock_collection`（补齐 `survivalW` 6 类图鉴）、`heal_mr_handy` 与 `max_rooms`（`room_layout` 的 `upgrade`）是本项目新增。完整配方表 (311) 与房间解锁表 (20) 取自原项目并与新版存档并集；主题解锁除 `survivalW.collectedThemes.themeList` 外也处理 `specialTheme.eventsThemes`（新版存档的实际主题表）。`op_quick` 把整个 op 字典作为 `opts` 传给 `_quick_one`，因此单项 action 可带 `value`，如 `{"op":"quick","action":"heal_mr_handy","value":5000}`。
 - `heal_mr_handy`：遍历 `dwellers.actors` 与 `questDwellers.actors`，筛 `characterType==2` 或带 `MrHandyVariantID` 的项（跳过 `characterType=3` 的宠物 actor），把 `health` 设为 `MR_HANDY_MAX_HEALTH`（5000，可用 `value` 覆盖），并把 `death` 置 false 复活。机器人没有 `maxHealth` 字段，血量是 `health` 单值。
 - `random_names` 使用内置 55 个名 × 32 个姓（取自游戏真实名字池）组合，`seed` 可复现。
 - `apply` 写入前生成 `.bak`，写入后调用 `verify_write()` 独立解密回读比较（忽略 `$$hashKey` 差异）。

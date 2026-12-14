@@ -130,11 +130,12 @@
         <button class="btn sm" data-quick="acceptWaiting">接受所有等待中的居民</button>
         <button class="btn sm" data-quick="unlockThemes">解锁全部主题</button>
         <button class="btn sm" data-quick="unlockCollection">解锁 / 点亮全部图鉴</button>
+        <button class="btn sm" data-quick="maxRooms">一键房间升满级</button>
       </div>
       <div class="btn-row">
-        <button class="btn primary sm" id="btnQuickAll">一键执行全部 11 项</button>
+        <button class="btn primary sm" id="btnQuickAll">一键执行全部 12 项</button>
       </div>
-      <p class="hint small">图鉴即「生存指南」收集册：武器、服装、传说居民、宠物、宠物品种、垃圾。「恢复巧手先生 / 咔嚓生命值」把所有机器人（含咔嚓 / SnipSnip）的 health 设为 5000 并复活死亡状态。</p>
+      <p class="hint small">图鉴即「生存指南」收集册：武器、服装、传说居民、宠物、宠物品种、垃圾。「恢复巧手先生 / 咔嚓生命值」把所有机器人（含咔嚓 / SnipSnip）的 health 设为 5000 并复活死亡状态。「一键房间升满级」把 41 间可升级房间的 level 设为 3（电梯 / 大门 / 废土入口不可升级）。</p>
     </section>
 
     <section class="card">
@@ -204,6 +205,20 @@
           <button class="btn primary sm" id="btnApplyToAllBottom">把此人的装备 / 属性 / 宠物应用到所有人</button>
         </div>
       </div>
+    </section>
+
+    <section class="card room-card">
+      <div class="card-title row">
+        <span><span class="idx">08</span> 房间布局 <em id="roomGridInfo"></em></span>
+        <div class="toolbar">
+          <button class="btn sm" id="btnRoomMax">一键升满级</button>
+          <button class="btn sm" id="btnRoomSwap" disabled>交换选中的两个房间</button>
+          <button class="btn ghost sm" id="btnRoomClear">清除选择</button>
+        </div>
+      </div>
+      <p class="hint">在网格中依次点击两个房间，再点「交换选中的两个房间」即可调整位置。电梯固定在第 9 / 19 列，房间不能互相重叠或越过电梯井。居民的归属按房间 ID（deserializeID）记录，移动位置不会打乱人员分配。</p>
+      <div class="room-grid-wrap"><svg id="roomGrid" role="img" aria-label="避难所房间布局网格"></svg></div>
+      <div class="room-legend" id="roomLegend"></div>
     </section>
   </div>
 </main>

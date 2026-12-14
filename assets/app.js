@@ -36,7 +36,7 @@
   const $$ = s => Array.from(document.querySelectorAll(s));
   const clone = o => JSON.parse(JSON.stringify(o));
   const state = { data: null, fileName: '', selected: null, page: 1, search: '',
-                  sort: 'default', snapshot: null, originalText: null };
+                  sort: 'default', snapshot: null, originalText: null, roomSel: [] };
 
   /* ---------------- crypto ---------------- */
   function decryptText(txt) {
@@ -290,7 +290,148 @@
     renderPetSelect();
   }
 
-  function renderAll() { renderStats(); renderResources(); renderTable(); renderEditor(); }
+  /* ---------------- room layout ---------------- */
+  // Vault map: 25 rows. Columns 9 / 19 are the two elevator shafts; the three
+  // buildable zones are 0-8, 10-18, 20-28. A room occupies `mergeLevel` cells.
+  // `savedRoom` on dwellers references deserializeID, not coordinates, so
+  // moving rooms never breaks dweller assignment.
+  const ROOM_CN = {
+    Entrance: '避难所大门', FakeWasteland: '废土入口', Elevator: '电梯', Storage: '仓库',
+    Energy2: '核能发电站', NukaCola: '核子可乐装瓶厂', LivingQuarters: '起居室',
+    MedBay: '医疗室', ScienceLab: '科学实验室', WeaponFactory: '武器工坊',
+    OutfitFactory: '服装工坊', Overseer: '监督者办公室'
+  };
+  const ROOM_SHORT = {
+    Entrance: '大门', FakeWasteland: '废土', Elevator: '电', Storage: '仓库',
+    Energy2: '发电', NukaCola: '可乐', LivingQuarters: '宿舍', MedBay: '医疗',
+    ScienceLab: '科学', WeaponFactory: '武器', OutfitFactory: '服装', Overseer: '办公室'
+  };
+  const ROOM_CLASS = {
+    Production: { label: '生产', color: '#f4c158' },
+    Consumable: { label: '消耗品', color: '#63d6c4' },
+    Crafting:   { label: '制造', color: '#9fb4f5' },
+    Facility:   { label: '设施', color: '#8fbf8b' },
+    Quest:      { label: '任务', color: '#f27c7c' },
+    Utility:    { label: '电梯', color: '#5d7479' }
+  };
+  const ROOM_MAX_ROW = 24;
+  const ROOM_ELEVATOR_COLS = [9, 19];
+  const ROOM_ZONES = [[0, 8], [10, 18], [20, 28]];
+  const ROOM_NO_UPGRADE = ['Elevator', 'Entrance', 'FakeWasteland'];
+  const ROOM_MAX_LEVEL = 3;
+  const CW = 22, RH = 20, PADX = 26, PADY = 18;
+
+  function rooms() { return (state.data && state.data.vault && state.data.vault.rooms) || []; }
+  function roomWidth(r) { return r.type === 'Elevator' ? 1 : Math.max(1, +(r.mergeLevel || 1)); }
+  function roomCells(r) {
+    const out = [];
+    for (let c = r.col; c < r.col + roomWidth(r); c++) out.push(r.row + ':' + c);
+    return out;
+  }
+  function roomCanUpgrade(r) {
+    return ROOM_NO_UPGRADE.indexOf(r.type) === -1 && r.class !== 'Utility';
+  }
+  function roomGridErrors(rs) {
+    const errs = [], seen = {};
+    rs.forEach(r => {
+      const w = roomWidth(r), isElev = r.type === 'Elevator';
+      const tag = '#' + r.deserializeID + ' ' + (ROOM_CN[r.type] || r.type);
+      if (!(r.row >= 0 && r.row <= ROOM_MAX_ROW)) errs.push(tag + ' 行超出范围');
+      if (isElev) {
+        if (ROOM_ELEVATOR_COLS.indexOf(r.col) === -1) errs.push(tag + ' 电梯不在固定电梯列');
+      } else {
+        const zone = ROOM_ZONES.find(z => r.col >= z[0] && r.col <= z[1]);
+        if (!zone || r.col + w - 1 > zone[1]) errs.push(tag + ' 越过可建区域或电梯井');
+      }
+      roomCells(r).forEach(k => {
+        if (seen[k] !== undefined) errs.push(tag + ' 与 #' + seen[k] + ' 重叠');
+        seen[k] = r.deserializeID;
+      });
+    });
+    return errs;
+  }
+  function maxRooms() {
+    const rs = rooms();
+    let n = 0;
+    rs.forEach(r => { if (roomCanUpgrade(r) && r.level !== ROOM_MAX_LEVEL) { r.level = ROOM_MAX_LEVEL; n++; } });
+    return `一键房间升满级（升级 ${n} 间，共 ${rs.filter(roomCanUpgrade).length} 间可升级）`;
+  }
+  function escHtml(s) {
+    return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+  function renderRoomGrid() {
+    const svg = $('#roomGrid'), info = $('#roomGridInfo'), legend = $('#roomLegend');
+    if (!svg) return;
+    const rs = rooms();
+    if (!rs.length) {
+      svg.innerHTML = ''; svg.removeAttribute('viewBox');
+      if (info) info.textContent = '';
+      if (legend) legend.innerHTML = '';
+      return;
+    }
+    const W = PADX + 29 * CW, H = PADY + 25 * RH;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const errs = roomGridErrors(rs);
+    const o = [];
+    // elevator shafts
+    ROOM_ELEVATOR_COLS.forEach(c => o.push(
+      `<rect x="${PADX + c * CW}" y="${PADY}" width="${CW}" height="${25 * RH}" fill="rgba(99,214,196,.07)"/>`));
+    // zone dividers
+    [9, 19].forEach(c => o.push(
+      `<line x1="${PADX + c * CW}" y1="${PADY}" x2="${PADX + c * CW}" y2="${PADY + 25 * RH}" stroke="#2c464c" stroke-dasharray="3 3"/>`));
+    // row numbers
+    for (let r = 0; r <= ROOM_MAX_ROW; r++)
+      o.push(`<text x="3" y="${PADY + r * RH + 13}" class="room-axis">${r}</text>`);
+    // rooms
+    rs.forEach(r => {
+      const w = roomWidth(r), ci = ROOM_CLASS[r.class] || ROOM_CLASS.Facility;
+      const x = PADX + r.col * CW, y = PADY + r.row * RH;
+      const sel = state.roomSel.indexOf(r.deserializeID) >= 0;
+      const isElev = r.type === 'Elevator';
+      const bw = w * CW - 2, bh = RH - 2;
+      o.push(`<g data-rid="${r.deserializeID}" class="room-g${sel ? ' room-sel' : ''}">`);
+      o.push(`<rect x="${x + 1}" y="${y + 1}" width="${bw}" height="${bh}" rx="2"` +
+        ` fill="${ci.color}" fill-opacity="${isElev ? .28 : (sel ? .55 : .22)}"` +
+        ` stroke="${sel ? '#ffffff' : ci.color}" stroke-opacity="${sel ? 1 : .7}"` +
+        ` stroke-width="${sel ? 2 : 1}"/>`);
+      o.push(`<text x="${x + 4}" y="${y + 9}" class="room-text" fill="${ci.color}">${escHtml(ROOM_SHORT[r.type] || r.type)}</text>`);
+      if (!isElev && w >= 2)
+        o.push(`<text x="${x + 4}" y="${y + 17}" class="room-sub">Lv${r.level} · ${w}格</text>`);
+      o.push(`<title>#${r.deserializeID} ${escHtml(ROOM_CN[r.type] || r.type)} · 行${r.row} 列${r.col} · 等级${r.level} · 宽度${w}</title>`);
+      o.push('</g>');
+    });
+    svg.innerHTML = o.join('');
+    if (info) {
+      const up = rs.filter(roomCanUpgrade).length;
+      const maxed = rs.filter(r => roomCanUpgrade(r) && r.level === ROOM_MAX_LEVEL).length;
+      info.textContent = `${rs.length} 间 · 可升级 ${up} 间（已满级 ${maxed}） · ` + (errs.length ? `布局异常 ${errs.length} 处` : '布局合法 ✓');
+    }
+    if (legend) legend.innerHTML = Object.keys(ROOM_CLASS).map(k =>
+      `<span><i style="background:${ROOM_CLASS[k].color}"></i>${ROOM_CLASS[k].label}</span>`).join('') +
+      `<span class="room-sel-tip">已选 ${state.roomSel.length}/2</span>`;
+    const btn = $('#btnRoomSwap');
+    if (btn) btn.disabled = state.roomSel.length !== 2;
+  }
+  function swapSelectedRooms() {
+    if (!state.data) { toast('请先载入存档', true); return; }
+    if (state.roomSel.length !== 2) { toast('请先点击选择两个房间', true); return; }
+    const rs = rooms(), by = new Map(rs.map(r => [r.deserializeID, r]));
+    const a = by.get(state.roomSel[0]), b = by.get(state.roomSel[1]);
+    if (!a || !b) { state.roomSel = []; renderRoomGrid(); return; }
+    const bak = [a.row, a.col, b.row, b.col];
+    a.row = bak[2]; a.col = bak[3]; b.row = bak[0]; b.col = bak[1];
+    const errs = roomGridErrors(rs);
+    if (errs.length) {
+      a.row = bak[0]; a.col = bak[1]; b.row = bak[2]; b.col = bak[3];
+      toast('无法交换：' + errs[0], true); return;
+    }
+    const desc = `#${a.deserializeID} ${ROOM_CN[a.type] || a.type} ↔ #${b.deserializeID} ${ROOM_CN[b.type] || b.type}`;
+    state.roomSel = [];
+    renderAll();
+    toast('✓ 已交换 ' + desc + '（布局校验通过）');
+  }
+
+  function renderAll() { renderStats(); renderResources(); renderTable(); renderEditor(); renderRoomGrid(); }
 
   /* ---------------- bulk operations ---------------- */
   function requireSelected() {
@@ -517,6 +658,7 @@
       });
       return `解锁全部主题（${n} 项）`;
     },
+    maxRooms: maxRooms,
     unlockCollection: () => {
       // 生存指南（Survival Guide）图鉴：survivalW.<key> 是 "N"/"O" + code 的字符串列表。
       // "N" = 已收集且点亮 NEW 徽章，"O" = 已查看。缺失的 code 一律补 "N"。
@@ -534,7 +676,8 @@
     }
   };
   const QUICK_ORDER = ['removeRocks', 'unlockRooms', 'unlockRecipes', 'maxStats', 'maxHappiness',
-                       'healAll', 'healMrHandy', 'clearEmergency', 'acceptWaiting', 'unlockThemes', 'unlockCollection'];
+                       'healAll', 'healMrHandy', 'clearEmergency', 'acceptWaiting', 'unlockThemes',
+                       'unlockCollection', 'maxRooms'];
   function applyQuick(names) {
     if (!state.data) { toast('请先载入存档', true); return; }
     const results = names.map(k => quick[k]()).filter(Boolean);
@@ -549,7 +692,7 @@
       if (!d.dwellers || !Array.isArray(d.dwellers.dwellers)) throw new Error('不是有效的辐射避难所存档');
       state.data = d; state.fileName = file.name;
       state.snapshot = JSON.stringify(d); state.originalText = text;
-      state.selected = null; state.page = 1; state.search = '';
+      state.selected = null; state.page = 1; state.search = ''; state.roomSel = [];
       $('#searchInput').value = '';
       $('#fileChip').textContent = file.name + ' · 已解密';
       $('#loadHint').textContent = `已载入 ${d.dwellers.dwellers.length} 位居民。修改后请点「导出修改后存档」。`;
@@ -606,6 +749,17 @@
   $$('[data-bulk]').forEach(b => b.addEventListener('click', () => applyBulk(b.dataset.bulk)));
   $$('[data-quick]').forEach(b => b.addEventListener('click', () => applyQuick([b.dataset.quick])));
   $('#btnQuickAll').addEventListener('click', () => applyQuick(QUICK_ORDER));
+  $('#roomGrid').addEventListener('click', e => {
+    const g = e.target.closest('[data-rid]');
+    if (!g) return;
+    const rid = +g.dataset.rid, i = state.roomSel.indexOf(rid);
+    if (i >= 0) state.roomSel.splice(i, 1);
+    else { state.roomSel.push(rid); if (state.roomSel.length > 2) state.roomSel.shift(); }
+    renderRoomGrid();
+  });
+  $('#btnRoomMax').addEventListener('click', () => applyQuick(['maxRooms']));
+  $('#btnRoomSwap').addEventListener('click', swapSelectedRooms);
+  $('#btnRoomClear').addEventListener('click', () => { state.roomSel = []; renderRoomGrid(); });
   $('#btnApplyToAll').addEventListener('click', applyEquipmentAndSpecial);
   $('#btnApplyToAllBottom').addEventListener('click', applyEquipmentAndSpecial);
   $('#btnRevertOne').addEventListener('click', () => {

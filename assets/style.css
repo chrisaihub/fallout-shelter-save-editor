@@ -195,6 +195,23 @@ td.name { color: var(--text); font-weight: 600; }
 .special span { display: block; font: 10px var(--mono); color: var(--amber); margin-bottom: 5px; }
 .special input { text-align: center; padding: 5px 3px; font-family: var(--mono); }
 
+/* ---------- room layout ---------- */
+.room-card .toolbar { flex-wrap: wrap; }
+.room-grid-wrap { overflow-x: auto; margin-top: 12px; border: 1px solid var(--line-soft);
+  border-radius: 7px; background: var(--bg-2); padding: 8px; }
+#roomGrid { display: block; width: 100%; min-width: 660px; height: auto; max-height: 560px; }
+.room-g { cursor: pointer; }
+.room-g:hover rect { fill-opacity: .5; stroke-width: 1.8; }
+.room-sel rect { filter: drop-shadow(0 0 5px rgba(255,255,255,.55)); }
+.room-text { font: 700 9px var(--sans); pointer-events: none; }
+.room-sub { font: 7.5px var(--mono); fill: var(--muted); pointer-events: none; }
+.room-axis { font: 9px var(--mono); fill: var(--muted); }
+.room-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px;
+  font: 10.5px var(--mono); color: var(--muted); }
+.room-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.room-legend i { width: 9px; height: 9px; border-radius: 2px; opacity: .8; }
+.room-legend .room-sel-tip { margin-left: auto; color: var(--amber); }
+
 footer { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap;
   padding: 16px 26px 26px; border-top: 1px solid var(--line); color: var(--muted);
   font: 11px var(--mono); max-width: 1680px; margin: 0 auto; }

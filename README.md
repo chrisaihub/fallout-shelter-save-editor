@@ -31,7 +31,8 @@
 - 批量操作：全男性/女性、**随机指定 N 名男性 + M 名女性**、全体怀孕 + 待产、统一等级、替换带 `*` 的名字、随机名字、小孩转成年、以某人统一装备 / 宠物 / 属性 / 全部字段、克隆到 N 人
 - **宠物选择是完整列表**：自动合并「存档库存中已解锁的宠物」与「游戏完整宠物目录（130 种）」，优先采用更全的目录；分组下拉显示中文名与加成，可一键把全员设为列表中的任意宠物
 - **全中英对照字典**（`assets/i18n.js`）：343 件服装/武器、44 个宠物品种、62 个传说宠物专属名、20 种宠物加成全部译成中文，统一以 `中文 (English)` 显示，括号内保留英文原名与 ID；下拉按中文排序，名册支持中文搜索（含译名与加成名）
-- **11 项快捷功能**（移植自原版编辑器 + 本项目新增）：移除岩石、解锁全部房间、解锁全部配方、全部居民属性拉满、全部居民幸福度拉满、治疗全部居民、**恢复巧手先生 / 咔嚓生命值至 5000**（含复活，作用于 `dwellers.actors` 中 `characterType=2` 的机器人，不影响宠物 actor）、清除所有房间紧急状态、接受所有等待中的居民、解锁全部主题、**解锁 / 点亮全部图鉴**（生存指南 6 类共 621 项）；支持一键执行全部
+- **12 项快捷功能**（移植自原版编辑器 + 本项目新增）：移除岩石、解锁全部房间、解锁全部配方、全部居民属性拉满、全部居民幸福度拉满、治疗全部居民、**恢复巧手先生 / 咔嚓生命值至 5000**（含复活，作用于 `dwellers.actors` 中 `characterType=2` 的机器人，不影响宠物 actor）、清除所有房间紧急状态、接受所有等待中的居民、解锁全部主题、**解锁 / 点亮全部图鉴**（生存指南 6 类共 621 项）、**一键房间升满级**（41 间可升级房间的 `level` → 3，电梯 / 大门 / 废土入口保持不动）；支持一键执行全部
+- **房间布局可视化**：25 行网格图展示全部 92 间房间（中文名、等级、宽度、按类型配色），点击两个房间即可交换位置，自动做重叠 / 电梯井 / 越界校验；`savedRoom` 按房间 ID 引用，移动不会打乱居民分配
 - 中文资源面板（自动列出存档中的全部资源）；导出前自动做加密回读校验
 - 装备与武器下拉使用游戏原名表（163 服装 + 181 武器），全部带 `中文 (English) (ID)` 对照；宠物加成如 `经验加成 (XPBoost)`
 
@@ -70,7 +71,7 @@ python3 scripts/shelter_cli.py verify  Vault1.sav
 ]}
 ```
 
-可用 op：`set`、`set_many`、`starred_names`、`random_names`、`equipment_from`、`pets_from`、`copy_fields`、`grow_children`、`clone_to`、`raw`、`random_gender`、`send_to_wasteland`、`quick`。可直接 `from shelter_cli import ShelterSave, apply_spec` 作为库使用。
+可用 op：`set`、`set_many`、`starred_names`、`random_names`、`equipment_from`、`pets_from`、`copy_fields`、`grow_children`、`clone_to`、`raw`、`random_gender`、`send_to_wasteland`、`room_layout`、`quick`。可直接 `from shelter_cli import ShelterSave, apply_spec` 作为库使用。
 
 `pets_from` 除 `reference` 外还支持 `pet_id` / `pet_name`（按 ID 或宠物名从存档库存、已装备宠物、内置目录依次查找，例如 `{"op":"pets_from","pet_name":"CX404"}`）；`send_to_wasteland` 用 `count` 指定人数，会创建合法的废土探索队伍并同步房间分配。
 
@@ -85,7 +86,20 @@ python3 scripts/shelter_cli.py verify  Vault1.sav
 ]}
 ```
 
-`quick` 也支持 `{"op":"quick","actions":["remove_rocks","heal_all"]}` 或 `{"op":"quick","action":"unlock_rooms"}`。11 个 action 与网页快捷功能一一对应。`heal_mr_handy` 可用 `value` 自定义目标血量（默认 5000）：`{"op":"quick","action":"heal_mr_handy","value":5000}`。
+`quick` 也支持 `{"op":"quick","actions":["remove_rocks","heal_all"]}` 或 `{"op":"quick","action":"unlock_rooms"}`。12 个 action 与网页快捷功能一一对应。`heal_mr_handy` 可用 `value` 自定义目标血量（默认 5000）：`{"op":"quick","action":"heal_mr_handy","value":5000}`；`max_rooms` 可用 `level` 与 `merge` 自定义目标等级 / 是否同时合并到 3 格宽。
+
+**调整房间位置**用 `room_layout` op，所有操作都带网格合法性校验（越界、重叠、电梯列冲突会自动拒绝并回滚）：
+
+```bash
+# 只查看布局与等级分布
+python3 scripts/shelter_cli.py apply Vault1.sav --spec-json '{"ops":[{"op":"room_layout","inspect":true}]}' --dry-run
+# 升级全部可升级房间（等价于快捷功能「一键房间升满级」）
+python3 scripts/shelter_cli.py apply Vault1.sav --spec-json '{"ops":[{"op":"room_layout","upgrade":true}]}'
+# 交换两个房间（按 deserializeID）；也支持 "move": {"id":97,"row":1,"col":3}
+python3 scripts/shelter_cli.py apply Vault1.sav --spec-json '{"ops":[{"op":"room_layout","swap":[97,133]}]}'
+```
+
+房间网格规则：25 行（0–24），第 9 / 19 列是固定电梯井，三个可建区域为 0–8、10–18、20–28；房间占 `mergeLevel` 列宽。`savedRoom` 记录的是房间 `deserializeID` 而非坐标，所以换位置无需同步居民数据。
 
 `examples/` 下有可直接套用的 spec 文件。
 
@@ -115,7 +129,7 @@ Skill 自带同一份 CLI 脚本与 `references/save-format.md`，可独立分�
 ```
 index.html                 网页编辑器（GitHub Pages 入口）
 assets/
-  app.js                   网页逻辑（解密、渲染、批量操作、导出）
+  app.js                   网页逻辑（解密、渲染、批量操作、房间布局、导出）
   style.css                Vault-Tec 深色主题
   items.js                  163 服装 + 181 武器 ID → 英文显示名
   i18n.js                   中英对照字典：343 装备译名、44 品种、62 专属名、20 加成、类型/稀有度

@@ -1,0 +1,7 @@
+{
+  "ops": [
+    {"op": "room_layout", "inspect": true},
+    {"op": "room_layout", "upgrade": true},
+    {"op": "room_layout", "swap": [97, 133]}
+  ]
+}
