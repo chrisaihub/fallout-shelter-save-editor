@@ -6,7 +6,7 @@
 
 ## 🌐 在线使用（无需安装，直接打开）
 
-**https://hendersonobrien123-ai.github.io/fallout-shelter-save-editor/**
+**https://chrisaihub.github.io/fallout-shelter-save-editor/**
 
 由 GitHub Pages 免费托管，仓库 `main` 分支根目录即为网站根目录，推送后自动更新；存档全程只在你的浏览器本地解密，不会上传。
 
