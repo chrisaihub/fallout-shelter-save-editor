@@ -551,8 +551,11 @@ PET_CATALOG = [{"id": "abyssinian_c", "name": "Abyssinian", "baseName": "Abyssin
 COLLECTION_CODES = {"weapons": ["0", "1", "10", "100", "101", "102", "103", "104", "105", "106", "107", "108", "109", "11", "110", "111", "113", "114", "115", "116", "117", "118", "119", "120", "121", "122", "123", "124", "125", "126", "127", "128", "129", "13", "130", "131", "132", "133", "134", "135", "136", "137", "138", "139", "14", "140", "141", "142", "143", "144", "145", "146", "147", "148", "149", "15", "150", "151", "152", "153", "154", "155", "156", "157", "158", "159", "16", "160", "161", "162", "163", "164", "165", "166", "167", "168", "169", "17", "170", "171", "172", "173", "174", "175", "176", "177", "178", "179", "18", "180", "181", "182", "183", "184", "185", "186", "187", "188", "189", "19", "190", "191", "192", "193", "194", "195", "196", "197", "198", "199", "2", "20", "200", "201", "202", "203", "204", "205", "206", "207", "208", "209", "21", "210", "211", "212", "213", "214", "215", "216", "217", "218", "219", "22", "220", "221", "222", "223", "224", "225", "226", "227", "228", "229", "23", "230", "231", "232", "233", "234", "235", "236", "237", "238", "239", "24", "240", "241", "242", "243", "244", "245", "246", "247", "248", "249", "25", "250", "251", "252", "253", "26", "27", "28", "29", "3", "30", "31", "32", "33", "34", "35", "36", "37", "39", "4", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "5", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "6", "60", "61", "62", "63", "64", "65", "66", "67", "68", "69", "7", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79", "8", "80", "81", "82", "83", "84", "85", "86", "87", "88", "89", "9", "90", "91", "92", "93", "94", "95", "96", "97", "98", "99"], "outfits": ["0", "1", "10", "100", "101", "102", "103", "104", "105", "106", "107", "108", "109", "11", "110", "111", "112", "113", "114", "115", "116", "117", "118", "119", "12", "120", "121", "122", "123", "124", "125", "126", "127", "128", "129", "13", "130", "131", "132", "133", "134", "135", "136", "137", "138", "139", "14", "140", "141", "142", "144", "145", "146", "147", "148", "149", "15", "150", "151", "152", "153", "154", "155", "156", "157", "158", "159", "16", "160", "161", "162", "163", "164", "165", "166", "167", "168", "170", "171", "172", "173", "174", "175", "176", "177", "178", "179", "180", "181", "182", "183", "184", "185", "188", "189", "190", "191", "192", "193", "194", "195", "196", "197", "198", "199", "2", "200", "201", "202", "203", "204", "205", "206", "207", "208", "211", "212", "213", "214", "27", "3", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "4", "41", "42", "43", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "59", "6", "61", "63", "64", "65", "66", "67", "68", "69", "7", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79", "8", "80", "81", "82", "83", "84", "85", "86", "87", "89", "9", "90", "91", "92", "93", "94", "95", "96", "97", "98"], "dwellers": ["L_Abraham Washington", "L_AlistairTenpenny", "L_Amata", "L_Betty", "L_Bittercup", "L_Butch", "L_Cait", "L_Chet", "L_ColonelAutumn", "L_ConfessorCromwell", "L_ConradKellogg", "L_Cooper", "L_CooperHoward", "L_Desdemona", "L_Doug", "L_Dr. Henry", "L_Dr. Li", "L_Ed", "L_ElderLyons", "L_Eulogy Jones", "L_FarHarbor", "L_GhoulKing", "L_Hank", "L_HankNewVegas", "L_Harkness", "L_James", "L_Jericho", "L_Legate", "L_LiamBinet", "L_Lucas Simms", "L_Lucy", "L_LucyNewVegas", "L_Ma June", "L_Max", "L_Moira Brown", "L_Moldaver", "L_Mr. Burque", "L_MrHouse", "L_NickValentine", "L_Norm", "L_OrionMoreno", "L_OverseerClaff", "L_Paladin", "L_PaladinDanse", "L_Piper", "L_Preston", "L_Regs", "L_Sarah Lyons", "L_Scribe Rothchild", "L_ScribeValdez", "L_Snake Oil Salesman", "L_Star Paladin Cross", "L_Stephanie", "L_TheGhoulNewVegas", "L_ThreeDog", "L_Vault76Overseer", "L_Wilzig", "L_Zeke"], "pets": ["101", "104", "107", "11", "110", "112", "113", "114", "116", "117", "118", "119", "120", "121", "122", "125", "126", "128", "129", "14", "17", "2", "20", "23", "26", "28", "29", "32", "35", "38", "41", "44", "47", "5", "50", "53", "56", "59", "60", "62", "63", "66", "67", "71", "74", "77", "8", "80", "83", "84", "86", "87", "89", "90", "91", "92", "93", "94", "95", "98"], "breeds": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42"], "junk": ["AlarmClock", "BaseballGlove", "BrahminHide", "Camera", "ChemistrySet", "DeskFan", "DuctTape", "GiddyupButtercup", "Globe", "GoldWatch", "MagnifyingGlass", "Microscope", "MilitaryCircuitBoard", "MilitaryDuctTape", "Shovel", "TeddyBear", "ToyCar", "TriFoldFlag", "Ultracite", "Wonderglue", "YaoGuaiHide", "Yarn"]}
 
 QUICK_ACTIONS = ("remove_rocks", "unlock_rooms", "unlock_recipes", "max_stats",
-                 "max_happiness", "heal_all", "clear_emergency", "accept_waiting",
-                 "unlock_themes", "unlock_collection")
+                 "max_happiness", "heal_all", "heal_mr_handy", "clear_emergency",
+                 "accept_waiting", "unlock_themes", "unlock_collection")
+
+# Mr. Handy / Snip-Snip (咔嚓) full health in the game.
+MR_HANDY_MAX_HEALTH = 5000
 
 
 def op_random_gender(save, o):
@@ -677,7 +680,8 @@ def op_send_to_wasteland(save, o):
             "ids": sorted(sent), "state": w.get("state")}
 
 
-def _quick_one(save, action):
+def _quick_one(save, action, opts=None):
+    opts = opts or {}
     if action == "remove_rocks":
         v = save.data.setdefault("vault", {})
         n = len(v.get("rocks", []))
@@ -711,6 +715,20 @@ def _quick_one(save, action):
                 h["radiationValue"] = 0
                 h["healthValue"] = h.get("maxHealth", h.get("healthValue", 0))
         return {"dwellers": len(save.characters())}
+    if action == "heal_mr_handy":
+        """Restore all Mr. Handy / Snip-Snip (咔嚓) robots to full health."""
+        val = opts.get("value", MR_HANDY_MAX_HEALTH)
+        n, revived = 0, 0
+        for key in ("dwellers", "questDwellers"):
+            for a in ((save.data.get(key) or {}).get("actors") or []):
+                if a.get("characterType") != 2 and "MrHandyVariantID" not in a:
+                    continue  # skip pet actors (characterType 3)
+                a["health"] = val
+                if a.get("death"):
+                    a["death"] = False
+                    revived += 1
+                n += 1
+        return {"actors": n, "health": val, "revived": revived}
     if action == "clear_emergency":
         rooms = save.data.get("vault", {}).get("rooms", [])
         for r in rooms:
@@ -764,7 +782,7 @@ def op_quick(save, o):
         acts = [acts]
     out = {}
     for a in acts:
-        out[a] = _quick_one(save, a)
+        out[a] = _quick_one(save, a, o)
     return {"results": out}
 
 

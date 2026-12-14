@@ -38,10 +38,10 @@ python3 scripts/shelter_cli.py inspect <存档路径> --json
 | `clone_to` | 以模板居民克隆补足到指定人数 | `count`, `template`, 可选 `gender`/`pregnant`/`babyReady`/`seed` |
 | `random_gender` | 随机挑选 N 人设为男性、M 人设为女性，其余不变 | `male`, `female`, 可选 `seed` |
 | `send_to_wasteland` | 选 N 名居民前往废土：创建探索队伍、设 `WillGoToWasteland`、移出房间 | `count`, 可选 `seed` / `order` |
-| `quick` | 执行避难所级快捷功能 | `all:true` 或 `actions` 列表 / `action` 单项 |
+| `quick` | 执行避难所级快捷功能（11 项，含恢复巧手先生/咔嚓血量） | `all:true` 或 `actions` 列表 / `action` 单项，可选 `value`（`heal_mr_handy` 目标血量，默认 5000） |
 | `raw` | 改动存档 JSON 任意路径（非居民字段） | `path`, `value` |
 
-`quick` 的 10 个 action：`remove_rocks`、`unlock_rooms`、`unlock_recipes`、`max_stats`、`max_happiness`、`heal_all`、`clear_emergency`、`accept_waiting`、`unlock_themes`、`unlock_collection`（对应网页版的 10 项中文快捷功能）。
+`quick` 的 11 个 action：`remove_rocks`、`unlock_rooms`、`unlock_recipes`、`max_stats`、`max_happiness`、`heal_all`、`heal_mr_handy`、`clear_emergency`、`accept_waiting`、`unlock_themes`、`unlock_collection`（对应网页版的 11 项中文快捷功能）。`heal_mr_handy` 把所有巧手先生与咔嚓（`dwellers.actors` 中 `characterType=2`、带 `MrHandyVariantID`）的 `health` 设为 5000 并清除 `death`，可用 `value` 自定义血量。
 
 宠物数据来源优先级：`vault.inventory.items` 中 `type:"Pet"` 的库存项（带真实 `uniqueName` / `bonus`）→ 角色已装备的 `equippedPet` → 内置 `PET_CATALOG`（130 种全游戏宠物）。按名字指定宠物时用 `pet_name`（如 `"CX404"`），按 ID 用 `pet_id`（如 `"cx404_l"`）。
 

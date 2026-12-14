@@ -446,6 +446,22 @@
       });
       return `治疗全部居民（${chars().length} 人）`;
     },
+    healMrHandy: () => {
+      // 巧手先生 / 咔嚓(SnipSnip) 存在 dwellers.actors[]，characterType=2 且带 MrHandyVariantID。
+      // 5000 是游戏内机器人的满血值；characterType=3 是宠物 actor，不动。
+      const MAX = 5000;
+      let n = 0, revived = 0;
+      ['dwellers', 'questDwellers'].forEach(k => {
+        const list = ((state.data[k] || {}).actors) || [];
+        list.forEach(a => {
+          if (a.characterType !== 2 && !('MrHandyVariantID' in a)) return;
+          a.health = MAX;
+          if (a.death) { a.death = false; revived++; }
+          n++;
+        });
+      });
+      return `恢复 ${n} 个巧手先生 / 咔嚓生命值至 ${MAX}${revived ? `（复活 ${revived} 个）` : ''}`;
+    },
     clearEmergency: () => {
       const rooms = (state.data.vault && state.data.vault.rooms) || [];
       rooms.forEach(r => r.currentStateName = 'Idle');
@@ -489,7 +505,7 @@
     }
   };
   const QUICK_ORDER = ['removeRocks', 'unlockRooms', 'unlockRecipes', 'maxStats', 'maxHappiness',
-                       'healAll', 'clearEmergency', 'acceptWaiting', 'unlockThemes', 'unlockCollection'];
+                       'healAll', 'healMrHandy', 'clearEmergency', 'acceptWaiting', 'unlockThemes', 'unlockCollection'];
   function applyQuick(names) {
     if (!state.data) { toast('请先载入存档', true); return; }
     const results = names.map(k => quick[k]()).filter(Boolean);
