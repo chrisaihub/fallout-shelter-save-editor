@@ -886,15 +886,20 @@ def op_quick(save, o):
 # --------------------------------------------------------------------------- #
 # Room layout: levels, grid coordinates and validation
 # --------------------------------------------------------------------------- #
-# Vault map is a 25-row grid. Column 9 / 19 are the elevator shafts; the three
-# buildable zones are 0-8, 10-18 and 20-28. A room occupies `mergeLevel`
-# consecutive columns starting at `col`. `savedRoom` on dwellers references
-# `deserializeID`, NOT the coordinates, so moving rooms never breaks a link.
+# Vault map is a 25-floor grid. The game shows 12 slots (格子) per floor; the
+# save stores fine-grained `col` coordinates: column 9 / 19 are the elevator
+# shafts and the three buildable zones are 0-8, 10-18, 20-28 (3 columns per
+# slot). A room occupies `mergeLevel` consecutive columns starting at `col`.
+# `savedRoom` on dwellers references `deserializeID`, NOT the coordinates, so
+# moving rooms never breaks a link.
 ROOM_MAX_ROW = 24
 ROOM_ELEVATOR_COLS = (9, 19)
 ROOM_ZONES = ((0, 8), (10, 18), (20, 28))
 ROOM_MAX_LEVEL = 3
 ROOM_MAX_MERGE = 3
+GRID_SLOTS = 12
+SLOT_COLS = (0, 3, 6, 9, 10, 13, 16, 19, 20, 23, 26, -1)
+ELEVATOR_SLOTS = (3, 7)
 ROOM_NO_UPGRADE = ("Elevator", "Entrance", "FakeWasteland")
 ROOM_CN = {
     "Entrance": "避难所大门", "FakeWasteland": "废土入口", "Elevator": "电梯",
@@ -911,6 +916,27 @@ def room_width(r):
 
 def room_cells(r):
     return [(r.get("row"), c) for c in range(r.get("col", 0), r.get("col", 0) + room_width(r))]
+
+
+def slot_of_col(col):
+    """Map a fine-grained save column to one of the 12 visible floor slots."""
+    if col <= 8:
+        return col // 3
+    if col == 9:
+        return 3
+    if col <= 18:
+        return 4 + (col - 10) // 3
+    if col == 19:
+        return 7
+    if col <= 28:
+        return 8 + (col - 20) // 3
+    return 11
+
+
+def col_of_slot(slot):
+    """First save column for a floor slot; None for the reserved edge slot."""
+    c = SLOT_COLS[slot] if 0 <= slot < len(SLOT_COLS) else -1
+    return c if c >= 0 else None
 
 
 def room_can_upgrade(r):
@@ -963,7 +989,8 @@ def op_room_layout(save, o):
         levels = {}
         for r in rooms:
             levels[r.get("level")] = levels.get(r.get("level"), 0) + 1
-        out.update({"levels": levels,
+        out.update({"levels": levels, "slots_per_floor": GRID_SLOTS,
+                    "elevator_slots": list(ELEVATOR_SLOTS),
                     "upgradeable": sum(1 for r in rooms if room_can_upgrade(r)),
                     "maxed": sum(1 for r in rooms if room_can_upgrade(r)
                                  and r.get("level") == ROOM_MAX_LEVEL)})

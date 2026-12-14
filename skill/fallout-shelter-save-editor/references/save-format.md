@@ -30,7 +30,7 @@ openssl enc   -aes-256-cbc -K a7ca9f33... -iv 74753839... -in plain.json
 - `dwellers.dwellers[]` — 主居民数组（决定"人口数"）
 - `dwellers.actors[]` — 巧手先生 / 咔嚓等机器人（不是居民）。每项含 `characterType`（`2` = 巧手先生系列、`3` = 宠物 actor）、`actorDataId`（咔嚓为 `SnipSnip`，宠物 actor 为宠物 ID）、`serializeId`、`name`、`health`（数值，满值 5000）、`death`、`savedRoom`、`MrHandyVariantID`（`MrHandy`）、`canCollect`、`willGoToWasteland`、`equipment`。`questDwellers.actors[]` 是任务中的镜像（常为空）
 - `questDwellers.dwellers[]` — 任务中的角色镜像，`serializeId` 常与主居民中某人重复；改主居民时**必须同步改这里**
-- `vault.rooms[]` — 房间；`dwellers`/`children` 是房间内的 ID 引用。位置字段 `row`(0–24) / `col` 是绝对格坐标，第 9、19 列是固定电梯井，三个可建区为 0–8、10–18、20–28；房间占 `mergeLevel` 列宽（电梯 1 格），`level`(1–3) 是房间等级，`deserializeID` 是房间唯一 ID。`savedRoom` 引用 `deserializeID` 而非坐标，改 `row`/`col` 不会打乱居民分配。`withHole` 仅出现在电梯，表示是否挖通
+- `vault.rooms[]` — 房间；`dwellers`/`children` 是房间内的 ID 引用。位置字段 `row`(0–24) / `col` 是绝对格坐标；游戏界面按每层 12 个格子显示（第 3、7 格为电梯），每格对应 3 个 `col`。第 9、19 列是固定电梯井，三个可建区为 0–8、10–18、20–28；房间占 `mergeLevel` 列宽（电梯 1 格），`level`(1–3) 是房间等级，`deserializeID` 是房间唯一 ID。`savedRoom` 引用 `deserializeID` 而非坐标，改 `row`/`col` 不会打乱居民分配。`withHole` 仅出现在电梯，表示是否挖通
 - `taskMgr.tasks[]` — 定时任务，`{startTime, endTime, id, paused, rescheduleToOldest}`
 - `vault.storage.resources` — Nuka / Food / Energy / Water / StimPack / RadAway 等资源
 

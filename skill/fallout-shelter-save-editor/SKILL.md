@@ -52,7 +52,7 @@ python3 scripts/shelter_cli.py inspect <存档路径> --json
 
 `quick` 的 12 个 action：`remove_rocks`、`unlock_rooms`、`unlock_recipes`、`max_stats`、`max_happiness`、`heal_all`、`heal_mr_handy`、`clear_emergency`、`accept_waiting`、`unlock_themes`、`unlock_collection`、`max_rooms`（对应网页版的 12 项中文快捷功能）。`heal_mr_handy` 把所有巧手先生与咔嚓（`dwellers.actors` 中 `characterType=2`、带 `MrHandyVariantID`）的 `health` 设为 5000 并清除 `death`，可用 `value` 自定义血量。
 
-**房间布局与位置**：`vault.rooms[]` 的 `row`(0–24) / `col` 是绝对格坐标，第 9 / 19 列为固定电梯井，三个可建区为 0–8、10–18、20–28，房间占 `mergeLevel` 列宽（电梯 1 格）。`level`(1–3) 是房间等级，`mergeLevel`(1–3) 是合并宽度；`Elevator` / `Entrance` / `FakeWasteland` 不可升级。`savedRoom` 引用房间 `deserializeID` 而非坐标，因此 `swap` / `move` 不需同步居民数据。`room_layout` 与网页「房间布局」面板都会在做任何改动后校验：越界、越过电梯井、房间重叠一律拒绝并回滚。`inspect:true` 只报告不改动。
+**房间布局与位置**：网页按每层 12 个格子展示（第 3 / 7 格为电梯），底层 `vault.rooms[]` 的 `row`(0–24) / `col` 是更细的绝对坐标，第 9 / 19 列为固定电梯井，三个可建区为 0–8、10–18、20–28（每格 3 个 `col`），房间占 `mergeLevel` 列宽（电梯 1 格）。CLI 提供 `slot_of_col` / `col_of_slot` 做换算。`level`(1–3) 是房间等级，`mergeLevel`(1–3) 是合并宽度；`Elevator` / `Entrance` / `FakeWasteland` 不可升级。`savedRoom` 引用房间 `deserializeID` 而非坐标，因此 `swap` / `move` 不需同步居民数据。`room_layout` 与网页「房间布局」面板都会在做任何改动后校验：越界、越过电梯井、房间重叠一律拒绝并回滚。`inspect:true` 只报告不改动。
 
 宠物数据来源优先级：`vault.inventory.items` 中 `type:"Pet"` 的库存项（带真实 `uniqueName` / `bonus`）→ 角色已装备的 `equippedPet` → 内置 `PET_CATALOG`（130 种全游戏宠物）。按名字指定宠物时用 `pet_name`（如 `"CX404"`），按 ID 用 `pet_id`（如 `"cx404_l"`）。
 

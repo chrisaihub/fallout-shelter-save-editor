@@ -199,7 +199,7 @@ td.name { color: var(--text); font-weight: 600; }
 .room-card .toolbar { flex-wrap: wrap; }
 .room-grid-wrap { overflow-x: auto; margin-top: 12px; border: 1px solid var(--line-soft);
   border-radius: 7px; background: var(--bg-2); padding: 8px; }
-#roomGrid { display: block; width: 100%; min-width: 660px; height: auto; max-height: 560px; }
+#roomGrid { display: block; width: 100%; min-width: 560px; height: auto; max-height: 560px; }
 .room-g { cursor: pointer; }
 .room-g:hover rect { fill-opacity: .5; stroke-width: 1.8; }
 .room-sel rect { filter: drop-shadow(0 0 5px rgba(255,255,255,.55)); }

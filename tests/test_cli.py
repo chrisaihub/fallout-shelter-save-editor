@@ -178,6 +178,14 @@ class SaveTests(unittest.TestCase):
         self.assertIn("/y", p)
         self.assertTrue(any("length" in q for q in p))
 
+    def test_12_slot_grid_mapping(self):
+        self.assertEqual(sc.GRID_SLOTS, 12)
+        self.assertEqual(sc.ELEVATOR_SLOTS, (3, 7))
+        cols = [0, 3, 6, 9, 10, 13, 16, 19, 20, 23, 26]
+        self.assertEqual([sc.slot_of_col(c) for c in cols], list(range(11)))
+        self.assertEqual([sc.col_of_slot(i) for i in range(11)], cols)
+        self.assertIsNone(sc.col_of_slot(11))  # reserved edge slot
+
     def test_room_grid_validation(self):
         rooms = make_save()["vault"]["rooms"]
         self.assertEqual(sc.room_grid_errors(rooms), [])

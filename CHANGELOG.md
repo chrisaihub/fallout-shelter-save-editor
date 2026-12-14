@@ -16,7 +16,11 @@ Fix the "max room level" button appearing to do nothing.
 - When every upgradeable room is already Lv3, the button shows an explicit,
   long-lived notice instead of a silent "升级 0 间" toast, and no empty undo
   step is recorded.
-- Added regression tests for both cases (30 tests total).
+- The room layout grid is now drawn as **12 slots per floor** (elevators at
+  slots 3 / 7), with slot numbers and "LvX · N联" labels; `slot_of_col` /
+  `col_of_slot` in the CLI mirror the mapping. Validation still uses the fine-
+  grained save `col` coordinates (0-28), so nothing in the save is invented.
+- Added regression tests for both cases and the slot mapping (31 tests total).
 
 ## [1.1.0] - 2026-12-14
 

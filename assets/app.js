@@ -321,7 +321,27 @@
   const ROOM_ZONES = [[0, 8], [10, 18], [20, 28]];
   const ROOM_NO_UPGRADE = ['Elevator', 'Entrance', 'FakeWasteland'];
   const ROOM_MAX_LEVEL = 3;
-  const CW = 22, RH = 20, PADX = 26, PADY = 18;
+  // A vault floor is 12 "slots" (格子): 3 room slots + elevator + 3 + elevator
+  // + 3, plus one reserved edge slot. The save stores fine-grained `col`
+  // coordinates (0-28 with elevators at 9 / 19); each slot spans 3 columns.
+  // The grid is drawn in slots while validation still uses the real col values,
+  // so moving a room never writes an invented coordinate into the save.
+  const GRID_SLOTS = 12;
+  const SLOT_COLS = [0, 3, 6, 9, 10, 13, 16, 19, 20, 23, 26, -1];
+  const ELEVATOR_SLOTS = [3, 7];
+  function slotOfCol(col) {
+    if (col <= 8) return Math.floor(col / 3);
+    if (col === 9) return 3;
+    if (col <= 18) return 4 + Math.floor((col - 10) / 3);
+    if (col === 19) return 7;
+    if (col <= 28) return 8 + Math.floor((col - 20) / 3);
+    return 11;
+  }
+  function colOfSlot(slot) {
+    const c = SLOT_COLS[slot];
+    return c >= 0 ? c : null;
+  }
+  const CW = 44, RH = 20, PADX = 26, PADY = 18;
 
   function rooms() { return (state.data && state.data.vault && state.data.vault.rooms) || []; }
   function roomWidth(r) { return r.type === 'Elevator' ? 1 : Math.max(1, +(r.mergeLevel || 1)); }
@@ -376,42 +396,46 @@
       if (legend) legend.innerHTML = '';
       return;
     }
-    const W = PADX + 29 * CW, H = PADY + 25 * RH;
+    const W = PADX + GRID_SLOTS * CW, H = PADY + 25 * RH;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     const errs = roomGridErrors(rs);
-    const o = [`<rect class="room-hit" x="${PADX}" y="${PADY}" width="${29 * CW}" height="${25 * RH}" fill="transparent"/>`];
-    // elevator shafts
-    ROOM_ELEVATOR_COLS.forEach(c => o.push(
-      `<rect x="${PADX + c * CW}" y="${PADY}" width="${CW}" height="${25 * RH}" fill="rgba(99,214,196,.07)"/>`));
+    const o = [`<rect class="room-hit" x="${PADX}" y="${PADY}" width="${GRID_SLOTS * CW}" height="${25 * RH}" fill="transparent"/>`];
+    // elevator shafts (slots 3 and 7)
+    ELEVATOR_SLOTS.forEach(s => o.push(
+      `<rect x="${PADX + s * CW}" y="${PADY}" width="${CW}" height="${25 * RH}" fill="rgba(99,214,196,.07)"/>`));
     // zone dividers
-    [9, 19].forEach(c => o.push(
-      `<line x1="${PADX + c * CW}" y1="${PADY}" x2="${PADX + c * CW}" y2="${PADY + 25 * RH}" stroke="#2c464c" stroke-dasharray="3 3"/>`));
-    // row numbers
+    ELEVATOR_SLOTS.forEach(s => o.push(
+      `<line x1="${PADX + s * CW}" y1="${PADY}" x2="${PADX + s * CW}" y2="${PADY + 25 * RH}" stroke="#2c464c" stroke-dasharray="3 3"/>`));
+    // row numbers (floor numbers)
     for (let r = 0; r <= ROOM_MAX_ROW; r++)
       o.push(`<text x="3" y="${PADY + r * RH + 13}" class="room-axis">${r}</text>`);
-    // rooms
+    // slot numbers across the top
+    for (let s = 0; s < GRID_SLOTS; s++)
+      o.push(`<text x="${PADX + s * CW + 15}" y="${PADY - 5}" class="room-axis">${s}</text>`);
+    // rooms: one room occupies exactly one of the 12 slots
     rs.forEach(r => {
-      const w = roomWidth(r), ci = ROOM_CLASS[r.class] || ROOM_CLASS.Facility;
-      const x = PADX + r.col * CW, y = PADY + r.row * RH;
+      const w = roomWidth(r), slot = slotOfCol(r.col);
+      const ci = ROOM_CLASS[r.class] || ROOM_CLASS.Facility;
+      const x = PADX + slot * CW, y = PADY + r.row * RH;
       const sel = state.roomSel.indexOf(r.deserializeID) >= 0;
       const isElev = r.type === 'Elevator';
-      const bw = w * CW - 2, bh = RH - 2;
+      const bw = CW - 2, bh = RH - 2;
       o.push(`<g data-rid="${r.deserializeID}" class="room-g${sel ? ' room-sel' : ''}">`);
       o.push(`<rect x="${x + 1}" y="${y + 1}" width="${bw}" height="${bh}" rx="2"` +
         ` fill="${ci.color}" fill-opacity="${isElev ? .28 : (sel ? .55 : .22)}"` +
         ` stroke="${sel ? '#ffffff' : ci.color}" stroke-opacity="${sel ? 1 : .7}"` +
         ` stroke-width="${sel ? 2 : 1}"/>`);
-      o.push(`<text x="${x + 4}" y="${y + 9}" class="room-text" fill="${ci.color}">${escHtml(ROOM_SHORT[r.type] || r.type)}</text>`);
-      if (!isElev && w >= 2)
-        o.push(`<text x="${x + 4}" y="${y + 17}" class="room-sub">Lv${r.level} · ${w}格</text>`);
-      o.push(`<title>#${r.deserializeID} ${escHtml(ROOM_CN[r.type] || r.type)} · 行${r.row} 列${r.col} · 等级${r.level} · 宽度${w}</title>`);
+      o.push(`<text x="${x + 3}" y="${y + 9}" class="room-text" fill="${ci.color}">${escHtml(ROOM_SHORT[r.type] || r.type)}</text>`);
+      if (!isElev)
+        o.push(`<text x="${x + 3}" y="${y + 17}" class="room-sub">Lv${r.level} · ${w}联</text>`);
+      o.push(`<title>#${r.deserializeID} ${escHtml(ROOM_CN[r.type] || r.type)} · 第${r.row}层 第${slot}格 · 等级${r.level} · ${w}联 · col ${r.col}</title>`);
       o.push('</g>');
     });
     svg.innerHTML = o.join('');
     if (info) {
       const up = rs.filter(roomCanUpgrade).length;
       const maxed = rs.filter(r => roomCanUpgrade(r) && r.level === ROOM_MAX_LEVEL).length;
-      info.textContent = `${rs.length} 间 · 等级上限 Lv${ROOM_MAX_LEVEL} · 可升级 ${up} 间（已满级 ${maxed}，未满 ${up - maxed}） · ` +
+      info.textContent = `${rs.length} 间 · 每层 ${GRID_SLOTS} 格 · 等级上限 Lv${ROOM_MAX_LEVEL} · 可升级 ${up} 间（已满级 ${maxed}，未满 ${up - maxed}） · ` +
         (errs.length ? `布局异常 ${errs.length} 处` : '布局合法 ✓');
     const maxBtn = $('#btnRoomMax');
     if (maxBtn) maxBtn.textContent = up && maxed === up
@@ -462,7 +486,7 @@
     const desc = `#${r.deserializeID} ${ROOM_CN[r.type] || r.type}`;
     state.roomSel = [];
     renderAll();
-    toast(`✓ 已把 ${desc} 移到 行${row} 列${col}（布局校验通过）`);
+    toast(`✓ 已把 ${desc} 移到 第${row}层 第${slotOfCol(col)}格（布局校验通过）`);
   }
 
   function renderAll() {
@@ -1338,8 +1362,11 @@
     const pt = svg.createSVGPoint();
     pt.x = e.clientX; pt.y = e.clientY;
     const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
-    const row = Math.floor((loc.y - PADY) / RH), col = Math.floor((loc.x - PADX) / CW);
-    if (row >= 0 && row <= ROOM_MAX_ROW && col >= 0 && col < 29) moveSelectedRoom(row, col);
+    const row = Math.floor((loc.y - PADY) / RH), slot = Math.floor((loc.x - PADX) / CW);
+    if (row < 0 || row > ROOM_MAX_ROW || slot < 0 || slot >= GRID_SLOTS) return;
+    const col = colOfSlot(slot);
+    if (col === null) { toast(`第 ${slot} 格是边缘保留位，不能放置房间`, true); return; }
+    moveSelectedRoom(row, col);
   });
   $('#btnRoomMax').addEventListener('click', () => applyQuick(['maxRooms']));
   $('#btnRoomSwap').addEventListener('click', swapSelectedRooms);
