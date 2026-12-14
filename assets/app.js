@@ -66,9 +66,10 @@
   }
   function toast(msg, err) {
     const t = $('#toast');
-    t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+    const warn = err === 'warn';
+    t.textContent = msg; t.className = 'toast show' + (warn ? ' warn' : err ? ' err' : '');
     clearTimeout(toast._timer);
-    toast._timer = setTimeout(() => t.className = 'toast', 3200);
+    toast._timer = setTimeout(() => t.className = 'toast', warn ? 5200 : 3200);
   }
   /* 中英对照：中文 (English)；没有译名时回退英文，中文原文不重复加括号 */
   function bilingual(cn, en) {
@@ -330,7 +331,10 @@
     return out;
   }
   function roomCanUpgrade(r) {
-    return ROOM_NO_UPGRADE.indexOf(r.type) === -1 && r.class !== 'Utility';
+    // Only `type` decides upgradeability. Some saves tag every production room
+    // with class "Utility", so making `class` part of the test can wrongly
+    // report 0 upgradeable rooms and make the max-level button look dead.
+    return ROOM_NO_UPGRADE.indexOf(r.type) === -1;
   }
   function roomGridErrors(rs) {
     const errs = [], seen = {};
@@ -352,10 +356,12 @@
     return errs;
   }
   function maxRooms() {
-    const rs = rooms();
-    let n = 0;
-    rs.forEach(r => { if (roomCanUpgrade(r) && r.level !== ROOM_MAX_LEVEL) { r.level = ROOM_MAX_LEVEL; n++; } });
-    return `一键房间升满级（升级 ${n} 间，共 ${rs.filter(roomCanUpgrade).length} 间可升级）`;
+    const rs = rooms(), up = rs.filter(roomCanUpgrade);
+    const todo = up.filter(r => r.level !== ROOM_MAX_LEVEL);
+    todo.forEach(r => { r.level = ROOM_MAX_LEVEL; });
+    if (!todo.length)
+      return `无需升级：${up.length} 间可升级房间已经是最高等级 Lv${ROOM_MAX_LEVEL}（电梯 / 大门 / 废土入口不参与升级）`;
+    return `一键房间升满级：${todo.length} 间升到 Lv${ROOM_MAX_LEVEL}（共 ${up.length} 间可升级，现已全部满级）`;
   }
   function escHtml(s) {
     return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -405,7 +411,12 @@
     if (info) {
       const up = rs.filter(roomCanUpgrade).length;
       const maxed = rs.filter(r => roomCanUpgrade(r) && r.level === ROOM_MAX_LEVEL).length;
-      info.textContent = `${rs.length} 间 · 可升级 ${up} 间（已满级 ${maxed}） · ` + (errs.length ? `布局异常 ${errs.length} 处` : '布局合法 ✓');
+      info.textContent = `${rs.length} 间 · 等级上限 Lv${ROOM_MAX_LEVEL} · 可升级 ${up} 间（已满级 ${maxed}，未满 ${up - maxed}） · ` +
+        (errs.length ? `布局异常 ${errs.length} 处` : '布局合法 ✓');
+    const maxBtn = $('#btnRoomMax');
+    if (maxBtn) maxBtn.textContent = up && maxed === up
+      ? `一键升满级（已全部 Lv${ROOM_MAX_LEVEL}）`
+      : `一键升满级（还有 ${up - maxed} 间未满）`;
     }
     if (legend) legend.innerHTML = Object.keys(ROOM_CLASS).map(k =>
       `<span><i style="background:${ROOM_CLASS[k].color}"></i>${ROOM_CLASS[k].label}</span>`).join('') +
@@ -729,10 +740,17 @@
                        'unlockCollection', 'maxRooms'];
   function applyQuick(names) {
     if (!state.data) { toast('请先载入存档', true); return; }
+    const before = JSON.stringify(state.data);
     pushHistory(names.length === 1 ? '快捷：' + names[0] : `快捷功能（${names.length} 项）`);
     const results = names.map(k => quick[k]()).filter(Boolean);
+    const unchanged = JSON.stringify(state.data) === before;
+    if (unchanged) { state.history.pop(); updateHistoryUI(); }
     renderAll();
-    toast('✓ ' + (results.length === 1 ? results[0] : `已执行 ${results.length} 项快捷功能`));
+    const msg = results.length === 1 ? results[0] : `已执行 ${results.length} 项快捷功能`;
+    // No change at all (e.g. every room already Lv3) deserves an explicit,
+    // longer-lasting notice instead of looking like the button did nothing.
+    toast(unchanged && names.length === 1 ? 'ⓘ ' + msg : '✓ ' + msg,
+          unchanged && names.length === 1 ? 'warn' : false);
   }
 
   /* ---------------- history / diff / spec engine (P2) ---------------- */

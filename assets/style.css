@@ -249,6 +249,7 @@ footer { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wr
   opacity: 0; transform: translateY(12px); pointer-events: none; transition: all .22s; max-width: 420px; }
 .toast.show { opacity: 1; transform: none; }
 .toast.err { border-color: var(--red); border-left-color: var(--red); }
+.toast.warn { border-color: var(--amber); border-left-color: var(--amber); }
 
 @media (max-width: 1080px) {
   .layout { grid-template-columns: 1fr; }

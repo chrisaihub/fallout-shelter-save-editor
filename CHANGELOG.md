@@ -4,6 +4,20 @@ All notable changes to this project are documented here. Versions follow
 [semver](https://semver.org/); the project is a derivative work of
 [rakion99/shelter-editor](https://github.com/rakion99/shelter-editor).
 
+## [1.1.1] - 2026-12-14
+
+Fix the "max room level" button appearing to do nothing.
+
+- `room_can_upgrade` / `roomCanUpgrade` now decide by `type` only; a save that
+  tags production rooms with `class: "Utility"` no longer reports 0
+  upgradeable rooms.
+- The room card shows the level cap (`Lv3`), how many rooms are maxed, and the
+  button label now reads "还有 N 间未满" / "已全部 Lv3".
+- When every upgradeable room is already Lv3, the button shows an explicit,
+  long-lived notice instead of a silent "升级 0 间" toast, and no empty undo
+  step is recorded.
+- Added regression tests for both cases (30 tests total).
+
 ## [1.1.0] - 2026-12-14
 
 P0 → P3 hardening release. Adds a shared op dictionary, a browser-side spec

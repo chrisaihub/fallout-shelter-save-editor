@@ -914,7 +914,9 @@ def room_cells(r):
 
 
 def room_can_upgrade(r):
-    return r.get("type") not in ROOM_NO_UPGRADE and r.get("class") != "Utility"
+    # Only `type` decides upgradeability: some saves mark production rooms
+    # with class "Utility" too, which would otherwise hide upgradeable rooms.
+    return r.get("type") not in ROOM_NO_UPGRADE
 
 
 def room_grid_errors(rooms):

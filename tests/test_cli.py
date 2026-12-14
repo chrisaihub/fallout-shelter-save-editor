@@ -338,6 +338,20 @@ class OpTests(unittest.TestCase):
         self.assertEqual(self.save.data["dwellers"]["dwellers"][0]["stats"]["stats"][0]["mod"], 2)
         self.assertEqual(self.save.data["dwellers"]["dwellers"][0]["stats"]["stats"][0]["exp"], 0)
 
+    def test_room_can_upgrade_ignores_class(self):
+        # Some saves tag production rooms with class "Utility"; that must not
+        # hide upgradeable rooms (otherwise the max-level button looks broken).
+        self.assertTrue(sc.room_can_upgrade({"type": "NukaCola", "class": "Utility", "level": 1}))
+        self.assertFalse(sc.room_can_upgrade({"type": "Elevator", "class": "Facility", "level": 1}))
+        self.assertFalse(sc.room_can_upgrade({"type": "Entrance", "class": "Facility", "level": 1}))
+
+    def test_max_rooms_noop_when_all_maxed(self):
+        for r in self.save.data["vault"]["rooms"]:
+            if sc.room_can_upgrade(r):
+                r["level"] = 3
+        r = self.apply({"ops": [{"op": "quick", "action": "max_rooms"}]})[0]
+        self.assertEqual(r["results"]["max_rooms"]["upgraded"], 0)
+
     def test_room_layout_upgrade_and_inspect(self):
         r = self.apply({"ops": [{"op": "room_layout", "inspect": True}]})[0]
         self.assertTrue(r["grid_valid_before"])
